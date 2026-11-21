@@ -11,6 +11,9 @@ rules_version = '2';
 //   restaurantes/{id}/ingredientes/{id}    ingredientes e preço de compra (PRIVADO: só o restaurante)
 //   restaurantes/{id}/receitas/{produtoId} receita e custo do produto (PRIVADO: só o restaurante)
 //   restaurantes/{id}/cupons/{CODIGO}      cupons de desconto (PRIVADO: o cliente confere pela API; "usos" só o servidor muda)
+//   restaurantes/{id}/config/indicacao    liga/desliga e valores do programa de indicação (só o restaurante; o cliente lê pela API)
+//   restaurantes/{id}/pontos/{uid}         saldo de pontos de indicação do cliente (só o servidor; negado aqui)
+//   codigosIndicacao/{codigo}              código de indicação -> UID (só o servidor; negado aqui)
 //   restaurantes/{id}/pedidos/{id}         pedido COMPLETO (nome, telefone, endereço): só o restaurante lê;
 //                                          CRIADO SÓ PELO SERVIDOR (/api/criar-pedido)
 //   restaurantes/{id}/acompanhamento/{id}  versão PÚBLICA do pedido (sem dados pessoais): o cliente lê por "get"
@@ -110,6 +113,17 @@ service cloud.firestore {
     // Cupom: o id do documento é o código (letras maiúsculas e números, 3 a 20).
     // percentual: valor de 1 a 100 | fixo: valor em centavos | frete_gratis: valor 0.
     // validadeAte e limiteUsos podem ser null (sem prazo / sem limite). "usos" é do servidor.
+    // Programa de indicação. ATENÇÃO: mesmos limites de lerConfig() em api/_indicacao.js.
+    function validIndicacao(data) {
+      return data.keys().hasOnly(['ativa', 'pontosPorIndicacao', 'percentualMaximo', 'pedidoMinimoCentavos', 'limiteIndicacoes', 'atualizadoEm'])
+        && data.ativa is bool
+        && data.pontosPorIndicacao is int && data.pontosPorIndicacao >= 1 && data.pontosPorIndicacao <= 100000
+        && data.percentualMaximo is int && data.percentualMaximo >= 1 && data.percentualMaximo <= 100
+        && data.pedidoMinimoCentavos is int && data.pedidoMinimoCentavos >= 0 && data.pedidoMinimoCentavos <= 1000000
+        && data.limiteIndicacoes is int && data.limiteIndicacoes >= 1 && data.limiteIndicacoes <= 1000
+        && data.atualizadoEm == request.time;
+    }
+
     function validCupomFields(cupomId, data) {
       return data.keys().hasOnly(['codigo', 'tipo', 'valor', 'minimoCentavos', 'validadeAte', 'limiteUsos', 'usos', 'ativo', 'criadoEm', 'atualizadoEm'])
         && cupomId.matches('^[A-Z0-9]{3,20}$')
@@ -187,6 +201,15 @@ service cloud.firestore {
         allow create, update: if canManageRestaurant(restauranteId)
           && validReceitaFields(restauranteId, produtoId, request.resource.data);
         allow delete: if canManageRestaurant(restauranteId);
+      }
+
+      match /config/{configId} {
+        // Só existe o documento "indicacao". O cliente NÃO lê aqui: /api/indicacao entrega o que ele pode ver.
+        allow read: if canManageRestaurant(restauranteId);
+        allow create, update: if canManageRestaurant(restauranteId)
+          && configId == 'indicacao'
+          && validIndicacao(request.resource.data);
+        allow delete: if false;
       }
 
       match /cupons/{cupomId} {

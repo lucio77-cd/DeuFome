@@ -19,6 +19,7 @@ const {
 const { gravarResumo } = require("./_status");
 const { diaSP, FAIXAS_ETARIAS, COMO_CONHECEU } = require("./_status-regras");
 const { normalizarCodigo, avaliarCupom } = require("./_cupom");
+const { lerConfig, normalizarCodigo: normalizarCodigoIndicacao, descontoDePontos } = require("./_indicacao");
 
 const FUSO = "America/Sao_Paulo";
 const FORMAS_PAGAMENTO = ["dinheiro", "cartao", "pix"];
@@ -155,13 +156,18 @@ async function criarPedido(db, corpo, ip, clienteUid) {
     if (!codigoCupom) throw new ErroPedido(409, "Cupom inválido.", { codigo: "cupom_invalido" });
   }
 
+  // Indicação (opcional): código do amigo que indicou (vem do link ?ref=) e uso dos pontos do próprio cliente
+  const codigoIndicacao = normalizarCodigoIndicacao(corpo.indicacao);
+  const usarPontos = corpo.usarPontos === true;
+
   const { consentimento, analise } = lerAnalise(corpo.analise);
 
   // "Impressão" do conteúdo do pedido: um reenvio com a MESMA chave mas dados diferentes não pode devolver
   // o pedido antigo como se fosse o novo (o navegador já troca a chave, isto é a defesa do servidor).
   const assinatura = hash(JSON.stringify([
     restauranteId, [...quantidades.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)),
-    nome, telefone, endereco, referencia, observacao, forma, trocoPara, codigoCupom, totalEsperado, consentimento, analise
+    nome, telefone, endereco, referencia, observacao, forma, trocoPara, codigoCupom, totalEsperado, consentimento, analise,
+    codigoIndicacao, usarPontos
   ]));
 
   // ----- Referências -----
@@ -178,6 +184,9 @@ async function criarPedido(db, corpo, ip, clienteUid) {
   // Receitas (privadas) guardam o custo de cada produto; o custo é COPIADO para o pedido na hora da venda
   const receitaRefs = produtoRefs.map((ref) => restRef.collection("receitas").doc(ref.id));
   const cupomRef = codigoCupom ? restRef.collection("cupons").doc(codigoCupom) : null;
+  const configIndRef = restRef.collection("config").doc("indicacao");
+  const pontosRef = restRef.collection("pontos").doc(clienteUid);
+  const codigoIndRef = codigoIndicacao ? db.collection("codigosIndicacao").doc(codigoIndicacao) : null;
 
   // ----- Tudo em uma transação: lê preços atuais, confere regras e grava o pedido -----
   return db.runTransaction(async (t) => {
@@ -187,6 +196,8 @@ async function criarPedido(db, corpo, ip, clienteUid) {
     const produtoSnaps = outrosSnaps.slice(0, produtoRefs.length);
     const receitaSnaps = outrosSnaps.slice(produtoRefs.length, produtoRefs.length * 2);
     const cupomSnap = cupomRef ? outrosSnaps[produtoRefs.length * 2] : null;
+    // Indicação: configuração, saldo de pontos do cliente e (se veio código) quem indicou
+    const [configIndSnap, pontosSnap, codigoIndSnap] = await t.getAll(configIndRef, pontosRef, ...(codigoIndRef ? [codigoIndRef] : []));
 
     // Mesmo código de pedido enviado de novo (rede ruim): devolve o pedido já criado, sem duplicar
     if (pedidoSnap.exists) {
@@ -295,7 +306,40 @@ async function criarPedido(db, corpo, ip, clienteUid) {
       taxa = av.taxaFinalCentavos;
       cupomUsado = { ...av.cupom, codigo: codigoCupom };
     }
-    const total = subtotal - desconto + taxa;
+
+    // Pontos de indicação: 1 ponto = R$ 0,01, até o percentual máximo dos produtos (cupom já descontado)
+    const configInd = lerConfig(configIndSnap.exists ? configIndSnap.data() : null);
+    let descontoPontos = 0;
+    if (usarPontos) {
+      if (!configInd.ativa) {
+        throw new ErroPedido(409, "O programa de indicação não está ativo no momento.", { codigo: "pontos_indisponiveis" });
+      }
+      descontoPontos = descontoDePontos({
+        subtotalCentavos: subtotal, descontoCupomCentavos: desconto,
+        saldo: pontosSnap.exists ? Number(pontosSnap.data().saldo) || 0 : 0,
+        percentualMaximo: configInd.percentualMaximo
+      });
+    }
+
+    // Indicação do amigo: só no PRIMEIRO pedido da conta, nunca de si mesmo, com o programa ligado e pedido mínimo.
+    // Os pontos de quem indicou só entram quando este pedido for ENTREGUE (veja atualizar-status).
+    let indicacao = null;
+    if (codigoIndSnap && codigoIndSnap.exists && configInd.ativa) {
+      const indicadorUid = String(codigoIndSnap.data().uid || "");
+      const produtosLiquidos = subtotal - desconto - descontoPontos;
+      if (indicadorUid && indicadorUid !== clienteUid && produtosLiquidos >= configInd.pedidoMinimoCentavos) {
+        const anteriores = await t.get(db.collection("clientes").doc(clienteUid).collection("pedidos").limit(1));
+        if (anteriores.docs.length === 0) {
+          indicacao = {
+            indicadorUid, codigo: codigoIndicacao, pontos: configInd.pontosPorIndicacao,
+            limite: configInd.limiteIndicacoes, status: "pendente"
+          };
+        }
+      }
+    }
+
+    const descontoTotal = desconto + descontoPontos; // o que sai do preço dos produtos (cupom + pontos)
+    const total = subtotal - descontoTotal + taxa;
     if (total > LIMITE_TOTAL_CENTAVOS) throw new ErroPedido(400, "Pedido acima do limite permitido.");
     if (totalEsperado !== null && totalEsperado !== total) {
       throw new ErroPedido(409, "Os preços mudaram. Confira o novo total antes de enviar.", {
@@ -314,6 +358,13 @@ async function criarPedido(db, corpo, ip, clienteUid) {
     t.set(limiteContaRef, { janelaInicio: janelaConta.janelaInicio, contagem: janelaConta.contagem, atualizadoEm: FieldValue.serverTimestamp() });
     // Soma o uso do cupom na MESMA transação (cancelar o pedido devolve o uso: veja _status.js)
     if (cupomRef) t.update(cupomRef, { usos: FieldValue.increment(1) });
+    // Gasta os pontos agora (se o pedido for cancelado, eles voltam) e conta a indicação como pendente
+    if (descontoPontos > 0) {
+      t.set(pontosRef, { saldo: FieldValue.increment(-descontoPontos), usadoTotal: FieldValue.increment(descontoPontos) }, { merge: true });
+    }
+    if (indicacao) {
+      t.set(restRef.collection("pontos").doc(indicacao.indicadorUid), { pendentes: FieldValue.increment(1) }, { merge: true });
+    }
 
     // Pedido completo: só o restaurante lê.
     // resumoContado: este pedido entra no resumo diário (pedidos antigos, sem a marca, ficam de fora).
@@ -327,7 +378,11 @@ async function criarPedido(db, corpo, ip, clienteUid) {
       restauranteNome: rest.nome,
       itens,
       subtotalCentavos: subtotal,
-      descontoCentavos: desconto,       // desconto sobre os produtos (percentual ou fixo)
+      descontoCentavos: descontoTotal,  // desconto total sobre os produtos (cupom + pontos)
+      descontoCupomCentavos: desconto,  // parte do cupom (percentual ou fixo)
+      descontoPontosCentavos: descontoPontos, // parte dos pontos de indicação
+      pontosUsados: descontoPontos,     // 1 ponto = 1 centavo; voltam ao saldo se o pedido for cancelado
+      indicacao,                        // { indicadorUid, codigo, pontos, limite, status } ou null
       taxaOriginalCentavos: taxaOriginal,
       taxaEntregaCentavos: taxa,        // taxa cobrada (0 com frete grátis)
       cupom: cupomUsado,                // { codigo, tipo, valor } ou null
@@ -361,7 +416,9 @@ async function criarPedido(db, corpo, ip, clienteUid) {
       primeiroNome: nome.split(" ")[0].slice(0, 30),
       itens: itens.map((i) => ({ nome: i.nome, quantidade: i.quantidade, subtotalCentavos: i.subtotalCentavos })),
       subtotalCentavos: subtotal,
-      descontoCentavos: desconto,
+      descontoCentavos: descontoTotal,
+      descontoCupomCentavos: desconto,
+      descontoPontosCentavos: descontoPontos,
       cupomCodigo: cupomUsado ? cupomUsado.codigo : null,
       taxaOriginalCentavos: taxaOriginal,
       taxaEntregaCentavos: taxa,

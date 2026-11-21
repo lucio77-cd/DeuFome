@@ -39,7 +39,7 @@ function desenhar(t) {
     kpi("Lucro estimado", t.margemPercentual === null ? "—" : formatarMoeda(t.lucroCentavos), dicaMargem),
     kpi("Margem", margem),
     kpi("Pedidos feitos", String(t.pedidos), `${t.cancelados} cancelados`),
-    kpi("Descontos dados", formatarMoeda(t.descontoCentavos + t.descontoEntregaCentavos), "cupons (produtos + frete)")
+    kpi("Descontos dados", formatarMoeda(t.descontoCentavos + t.descontoEntregaCentavos), "cupons, pontos e frete grátis")
   );
   barras($("#graficoDias"), t.porDia.map((d) => ({ valor: d.faturamentoCentavos, dia: d.dia, titulo: `${d.dia}: ${formatarMoeda(d.faturamentoCentavos)}` })), (i) => i.dia.slice(8) + "/" + i.dia.slice(5, 7));
   lista($("#listaVendidos"), "", t.maisVendidos.map((p) => [`${p.quantidade}× ${p.nome}`, formatarMoeda(p.receitaCentavos)]));

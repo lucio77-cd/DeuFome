@@ -32,6 +32,11 @@ let primeiraCarga = true;
 let avisosAtivos = false;
 
 // Data de hoje no fuso de Brasília (AAAA-MM-DD)
+// Desconto do cupom neste pedido (pedidos novos separam cupom e pontos; os antigos só têm descontoCentavos)
+function descontoDoCupom(p) {
+  return Number.isFinite(p.descontoCupomCentavos) ? p.descontoCupomCentavos : (p.descontoCentavos || 0) - (p.descontoPontosCentavos || 0);
+}
+
 function hoje() {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: FUSO }).format(new Date());
 }
@@ -106,7 +111,11 @@ function cartao(p) {
       ...itens.map((i) => criar("li", { texto: `${i.quantidade}× ${i.nome} — ${formatarMoeda(i.subtotalCentavos)}` }))),
     p.observacao ? criar("p", { class: "mensagem aviso", texto: `Obs.: ${p.observacao}` }) : "",
     p.cupom && p.cupom.codigo
-      ? criar("p", { class: "pedido-cupom", texto: `🎟️ Cupom ${p.cupom.codigo}${p.descontoCentavos > 0 ? `: − ${formatarMoeda(p.descontoCentavos)}` : ""}${p.taxaOriginalCentavos > 0 && p.taxaEntregaCentavos === 0 ? " · frete grátis" : ""}` }) : "",
+      ? criar("p", { class: "pedido-cupom", texto: `🎟️ Cupom ${p.cupom.codigo}${descontoDoCupom(p) > 0 ? `: − ${formatarMoeda(descontoDoCupom(p))}` : ""}${p.taxaOriginalCentavos > 0 && p.taxaEntregaCentavos === 0 ? " · frete grátis" : ""}` }) : "",
+    p.descontoPontosCentavos > 0
+      ? criar("p", { class: "pedido-cupom", texto: `⭐ Pontos de indicação: − ${formatarMoeda(p.descontoPontosCentavos)}` }) : "",
+    p.indicacao && p.indicacao.status === "pendente"
+      ? criar("p", { class: "pedido-cupom", texto: "🤝 Primeiro pedido por indicação: quem indicou ganha os pontos quando você marcar como entregue." }) : "",
     criar("p", { texto: `Entrega: ${formatarMoeda(p.taxaEntregaCentavos)} · Total: ${formatarMoeda(p.totalCentavos)}` }),
     criar("p", { texto: `💳 ${FORMAS[pagamento.forma] || "—"}${troco}` }),
     p.status === STATUS_PEDIDO.CANCELADO && p.motivoCancelamento

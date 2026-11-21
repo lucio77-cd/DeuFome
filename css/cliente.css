@@ -68,3 +68,17 @@ body.com-menu { padding-bottom: 76px; }
 .menu-selo { position: absolute; top: 4px; left: calc(50% + 4px); min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--cor-primaria); color: #fff; font-size: .7rem; line-height: 18px; text-align: center; }
 body.com-menu .barra-carrinho { bottom: 76px; }
 .rodape-privacidade { text-align: center; font-size: .85rem; padding: 8px 16px 12px; }
+
+/* ---------- Favoritos (coração) e Indicação ---------- */
+.produto-titulo { display: flex; align-items: center; gap: 8px; }
+.coracao { flex: 0 0 auto; border: 0; background: transparent; font-size: 1.35rem; line-height: 1; padding: 4px 6px; cursor: pointer; color: var(--cor-texto-suave); }
+.coracao.ativo { color: #D93025; }
+.coracao:focus-visible { outline: 2px solid var(--cor-primaria); border-radius: 6px; }
+.indicacao-codigo { display: flex; gap: 8px; align-items: stretch; margin: 10px 0; }
+.indicacao-codigo input { flex: 1; min-width: 0; font-family: monospace; font-size: 1rem; text-align: center; letter-spacing: .08em; }
+.indicacao-numeros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; margin: 12px 0; }
+.indicacao-numeros strong { display: block; font-size: 1.25rem; }
+.indicacao-numeros span { font-size: .78rem; color: var(--cor-texto-suave); }
+.indicacao-passos { padding-left: 1.2em; margin: 8px 0; }
+.indicacao-passos li { margin: 4px 0; }
+.pontos-bloco { margin: 12px 0; }

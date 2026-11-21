@@ -99,6 +99,15 @@ Ainda não inclui: pagamento online e captcha contra pedidos falsos (veja `PLANO
    Também há `tests/simulado.test.mjs`: um dia inteiro de restaurante (pedidos, cupons, cancelamentos, tentativas de fraude) conferido contra o dashboard.
 9. **Testes automáticos no GitHub** (`.github/workflows/testes.yml`): a cada envio para o `main`, o GitHub roda os testes das funções **e** das regras (com emulador e Java). Veja o resultado na aba **Actions** do repositório; não precisa instalar nada.
 
+## Favoritos e Indicação (abas do cliente)
+
+- **Favoritos** (`/favoritos`): o cliente toca no coração ♡ ao lado de um lanche no cardápio. A lista fica só no aparelho (localStorage, `js/favoritos.js`); a aba mostra preço e disponibilidade de agora e tem botão Adicionar.
+- **Indicação** (`/indicacao`): cada cliente (login Google) tem um link `/?ref=CODIGO`. O amigo faz o **primeiro pedido** pelo link; quando o restaurante marca o pedido como **entregue**, quem indicou ganha pontos. **1 ponto = R$ 0,01**; no carrinho os pontos abatem até X% dos produtos.
+- **Liga/desliga e valores** no painel: `/painel/indicacao` (documento `restaurantes/{id}/config/indicacao`: `ativa`, `pontosPorIndicacao`, `percentualMaximo`, `pedidoMinimoCentavos`, `limiteIndicacoes`). Sem o documento, o programa fica **desligado**.
+- Regras (todas no servidor: `api/_indicacao.js`, `api/criar-pedido.js`, `api/atualizar-status.js`, `api/cancelar-pedido.js`): não vale indicar a si mesmo; só o primeiro pedido da conta; pedido mínimo; limite de indicações pagas por pessoa; pedido cancelado não gera pontos; pontos gastos num pedido cancelado voltam ao saldo; reenvio do pedido não gasta duas vezes.
+- Dados: `restaurantes/{id}/pontos/{uid}` (saldo, ganhoTotal, usadoTotal, indicacoesPagas, pendentes) e `codigosIndicacao/{codigo}` — **só o servidor** lê e grava (negados no `firestore.rules`). `/api/indicacao` entrega ao cliente o que ele pode ver.
+- Limitação conhecida: o servidor não consegue saber se duas contas Google são da mesma pessoa. O pedido mínimo, o "só o primeiro pedido" e o limite por pessoa reduzem o abuso; confira os pedidos no painel (aparece "Primeiro pedido por indicação").
+
 ## Fluxo de cadastro
 
 1. No Console do Firebase, crie a conta do dono (Authentication, e-mail/senha) e confira que o UID dela é o `DONO_UID` configurado.

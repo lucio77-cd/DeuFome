@@ -1,4 +1,5 @@
 // Deu Fome — praça de alimentação (Etapa 2): lista os restaurantes ativos, sem login
+import "./indicacao-link.js"; // guarda o ?ref= do convite antes de ir para o cardápio
 import { db, RESTAURANTE_ID } from "./firebase-config.js";
 import { $, criar, mensagemErroFirebase } from "./utils.js";
 import { statusRestaurante, textoTaxa } from "./cliente.js";

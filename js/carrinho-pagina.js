@@ -1,8 +1,10 @@
 // Deu Fome — carrinho e finalização do pedido (Etapa 3)
 // O navegador envia só IDs e quantidades; o servidor (/api/criar-pedido) calcula preço e total.
 import { db } from "./firebase-config.js";
-import { $, criar, formatarMoeda, formatarTelefone, soDigitos, paraCentavos, telefoneValido, botaoDe, executar, mensagemErroFirebase } from "./utils.js";
+import { $, criar, chamarApi, formatarMoeda, formatarTelefone, soDigitos, paraCentavos, telefoneValido, botaoDe, executar, mensagemErroFirebase } from "./utils.js";
 import { statusRestaurante } from "./cliente.js";
+import { descontoDePontos } from "./indicacao-calculo.js";
+import { lerIndicacao } from "./indicacao-link.js";
 import { aoMudarLogin, entrarComGoogle, sairDaConta, tokenDoCliente } from "./cliente-auth.js";
 import {
   lerCarrinho, alterarQuantidade, removerItem, limparCarrinho, substituirItens,
@@ -20,6 +22,9 @@ let impressaoPendente = ""; // "foto" dos dados enviados com esse código: se mu
 let cupom = null;
 let versaoCupom = 0;         // descarta respostas antigas da conferência de cupom
 let usuario = null;          // conta Google do cliente (sem login não dá para enviar o pedido)
+// Pontos de indicação do cliente neste restaurante: { saldo, percentualMaximo } (só se o programa está ligado e há saldo)
+let infoPontos = null;
+let usarPontos = false;
 
 function mostrarAviso(texto, tipo = "aviso") {
   avisos.replaceChildren(criar("p", { class: `mensagem ${tipo}`, texto }));
@@ -64,7 +69,16 @@ function desenhar() {
   }
   const desconto = cupom ? cupom.descontoCentavos : 0;
   const taxa = cupom ? cupom.taxaCentavos : taxaBase;
-  totalAtual = subtotal - desconto + taxa;
+  // Pontos de indicação (1 ponto = R$ 0,01): o servidor refaz a conta ao enviar
+  const conta = infoPontos ? { subtotalCentavos: subtotal, descontoCupomCentavos: desconto, saldo: infoPontos.saldo, percentualMaximo: infoPontos.percentualMaximo } : null;
+  const usavel = conta ? descontoDePontos(conta) : 0;
+  const descontoPontos = usarPontos ? usavel : 0;
+  $("#blocoPontos").classList.toggle("oculto", !(infoPontos && usavel > 0));
+  $("#usarPontos").checked = usarPontos && usavel > 0;
+  if (conta) $("#textoPontos").textContent = `Usar meus pontos de indicação (− ${formatarMoeda(usavel)})`;
+  $("#linhaPontos").classList.toggle("oculto", !(usarPontos && descontoPontos > 0));
+  $("#valorPontos").textContent = `− ${formatarMoeda(descontoPontos)}`;
+  totalAtual = subtotal - desconto - descontoPontos + taxa;
   $("#subtotal").textContent = formatarMoeda(subtotal);
   $("#linhaDesconto").classList.toggle("oculto", !(cupom && desconto > 0));
   if (cupom && desconto > 0) {
@@ -208,6 +222,26 @@ $("#aplicarCupom").addEventListener("click", () => {
   executar($("#aplicarCupom"), () => conferirCupom(codigo));
 });
 
+// ---------- Pontos de indicação ----------
+// Pergunta ao servidor o saldo e as regras. Falhou ou programa desligado: simplesmente não mostra a opção.
+async function carregarPontos() {
+  infoPontos = null;
+  const carrinho = lerCarrinho();
+  const redesenhar = () => { if (restaurante) desenhar(); }; // antes de o restaurante carregar, quem desenha é atualizarDoServidor
+  if (!usuario || !carrinho.restauranteId) { usarPontos = false; return redesenhar(); }
+  try {
+    const d = await chamarApi("/api/indicacao", { restauranteId: carrinho.restauranteId }, await tokenDoCliente());
+    infoPontos = d.ativa && d.saldo > 0 ? { saldo: d.saldo, percentualMaximo: d.percentualMaximo } : null;
+  } catch (erro) { infoPontos = null; }
+  if (!infoPontos) usarPontos = false;
+  redesenhar();
+}
+$("#usarPontos").addEventListener("change", (e) => {
+  usarPontos = e.target.checked;
+  pedidoIdPendente = null; // total mudou: é um pedido novo
+  desenhar();
+});
+
 // Botões + / − / lixeira
 $("#listaItens").addEventListener("click", (evento) => {
   const botao = evento.target.closest("button[data-acao]");
@@ -238,7 +272,9 @@ $("#consentimento").addEventListener("change", (evento) => {
 // ---------- Login com o Google ----------
 // Sem login o formulário nem aparece: o servidor também recusa pedido sem conta Google.
 function atualizarLogin(user) {
+  const mudouConta = !user || !usuario || user.uid !== usuario.uid;
   usuario = user;
+  if (mudouConta) carregarPontos();
   $("#loginCliente").classList.toggle("oculto", !!user);
   $("#pedidoForm").classList.toggle("oculto", !user);
   if (!user) return;
@@ -302,7 +338,8 @@ async function enviar() {
   // por isso, dado diferente = código novo.
   const impressao = JSON.stringify([
     carrinho.restauranteId, carrinho.itens.map((i) => [i.produtoId, i.quantidade]),
-    nome, telefone, endereco, referencia, observacao, forma, trocoParaCentavos, cupom ? cupom.codigo : "", totalAtual, analise
+    nome, telefone, endereco, referencia, observacao, forma, trocoParaCentavos, cupom ? cupom.codigo : "", totalAtual, analise,
+    usarPontos, lerIndicacao()
   ]);
   if (!pedidoIdPendente || impressao !== impressaoPendente) {
     pedidoIdPendente = novoPedidoId();
@@ -331,6 +368,8 @@ async function enviar() {
         pagamento: { forma, trocoParaCentavos },
         analise,
         cupom: cupom ? cupom.codigo : undefined, // o servidor confere o cupom e calcula o desconto de novo
+        usarPontos: usarPontos && infoPontos !== null, // o servidor calcula o desconto dos pontos de novo
+        indicacao: lerIndicacao() || undefined,        // código do amigo que indicou (só vale no primeiro pedido)
         totalEsperadoCentavos: totalAtual
       })
     });
@@ -361,7 +400,14 @@ async function enviar() {
       mensagemCupom("");
       return mostrarAviso(`${dados.erro || "O cupom não vale mais."} O cupom foi removido: confira o novo total.`, "erro");
     }
+    if (dados.codigo === "pontos_indisponiveis") {
+      usarPontos = false;
+      infoPontos = null;
+      desenhar();
+      return mostrarAviso(`${dados.erro || "Os pontos não estão disponíveis."} Confira o novo total.`, "erro");
+    }
     if (dados.codigo === "preco_mudou" || dados.codigo === "fechado") {
+      carregarPontos(); // o saldo pode ter mudado
       await atualizarDoServidor();
       return mostrarAviso(dados.erro, "erro");
     }

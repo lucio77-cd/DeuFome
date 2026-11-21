@@ -10,6 +10,7 @@ const { FieldValue } = require("firebase-admin/firestore");
 const { ErroPedido, iniciarFirebase, usuarioDaRequisicao, exigirGestor, lerCorpo, texto } = require("./_comum");
 const { STATUS, transicaoValida } = require("./_status-regras");
 const { gravarResumo, devolverUsoDoCupom } = require("./_status");
+const { prepararEfeitosDePontos } = require("./_indicacao");
 
 const ID_RE = /^[A-Za-z0-9]{1,64}$/;
 const PEDIDO_ID_RE = /^[A-Za-z0-9]{20,40}$/;
@@ -42,12 +43,16 @@ async function atualizar(db, uid, corpo) {
     // Cancelar devolve o uso do cupom (leitura: tem que vir antes das gravações)
     if (status === "cancelado") await devolverUsoDoCupom(t, restRef, pedido);
 
+    // Pontos: entregue credita quem indicou; cancelado devolve os pontos gastos (leituras antes das gravações)
+    const pontos = await prepararEfeitosDePontos(t, restRef, pedido, status);
+
     const dados = { status, atualizadoEm: FieldValue.serverTimestamp() };
     if (status === "cancelado") {
       if (motivo) dados.motivoCancelamento = motivo;
       dados.canceladoPor = "restaurante";
     }
-    t.update(pedidoRef, dados);
+    t.update(pedidoRef, { ...dados, ...(pontos ? pontos.dadosPedido : {}) });
+    if (pontos) pontos.escrever(t);
     if (acompSnap.exists) t.update(acompRef, dados); // pedidos antigos podem não ter o acompanhamento
     if (status === "entregue" || status === "cancelado") {
       gravarResumo(t, restRef, pedido, { tipo: "status", para: status });

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#F56A12"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icone.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icones/apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Deu Fome Painel"><title>Indicação — Deu Fome</title>
+  <link rel="stylesheet" href="/css/base.css"><link rel="stylesheet" href="/css/painel.css">
+</head>
+<body>
+<header class="topo topo-painel"><img class="logo" src="/marca/logo.svg" alt="Deu Fome" width="53" height="38"><span class="topo-secundario">Indicação</span></header>
+<main class="container painel-container">
+  <a class="link-voltar" href="/painel">← Voltar ao painel</a>
+
+  <section id="semLogin" class="card mensagem aviso oculto">Entre primeiro no <a href="/painel">painel do restaurante</a> com a sua conta e depois volte para esta página.</section>
+
+  <div id="app" class="oculto">
+    <section class="painel-cabecalho"><div><p class="sobretitulo">INDICAÇÃO</p><h1>Programa de indicação</h1><p class="texto-suave">O cliente indica um amigo pelo link dele. Quando o primeiro pedido do amigo é <strong>entregue</strong>, quem indicou ganha pontos (1 ponto = R$ 0,01) e usa como desconto no carrinho.</p></div></section>
+    <section id="semVinculo" class="card mensagem aviso oculto">Esta conta não é a do restaurante. Entre com a conta do dono.</section>
+    <section id="erroCarga" class="card mensagem erro oculto"></section>
+
+    <div id="conteudo" class="oculto">
+      <section class="card">
+        <h2>Configuração</h2>
+        <form id="indicacaoForm">
+          <label class="check-linha"><input id="ativa" type="checkbox"> Programa de indicação ligado</label>
+          <p class="texto-suave texto-pequeno">Desligado: ninguém ganha pontos novos nem usa pontos no carrinho. Os saldos ficam guardados.</p>
+          <div class="grade-dois">
+            <div class="campo"><label for="pontosPorIndicacao">Pontos por indicação paga</label><input id="pontosPorIndicacao" inputmode="numeric" required><small class="texto-suave" id="dicaPontos"></small></div>
+            <div class="campo"><label for="percentualMaximo">Máximo do pedido pago com pontos (%)</label><input id="percentualMaximo" inputmode="numeric" required><small class="texto-suave">De 1 a 100, sobre o valor dos produtos.</small></div>
+          </div>
+          <div class="grade-dois">
+            <div class="campo"><label for="pedidoMinimo">Pedido mínimo do amigo (R$)</label><input id="pedidoMinimo" inputmode="decimal" required><small class="texto-suave">Em produtos, no primeiro pedido dele.</small></div>
+            <div class="campo"><label for="limiteIndicacoes">Máximo de indicações por pessoa</label><input id="limiteIndicacoes" inputmode="numeric" required><small class="texto-suave">De 1 a 1000.</small></div>
+          </div>
+          <div class="botoes-form"><button class="btn" type="submit" id="salvar">Salvar</button></div>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Como é o jogo</h2>
+        <ul class="indicacao-passos">
+          <li>Cada cliente (entrou com o Google) tem um link próprio na aba <strong>Indicação</strong>.</li>
+          <li>Vale só para o <strong>primeiro pedido</strong> do amigo, que não pode ser o próprio cliente.</li>
+          <li>Os pontos entram quando você marca o pedido como <strong>entregue</strong>. Pedido cancelado não gera pontos.</li>
+          <li>Pontos usados num pedido cancelado voltam para o cliente.</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</main>
+<script type="module" src="/js/indicacao-painel.js"></script>
+</body></html>

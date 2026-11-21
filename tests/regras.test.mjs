@@ -256,3 +256,33 @@ test("meus pedidos: ninguém grava pelo navegador (só o servidor), nem o própr
   await assertFails(updateDoc(meuPedidoRef(como(CLIENTE_ANA)), { totalCentavos: 2 }));
   await assertFails(deleteDoc(meuPedidoRef(como(CLIENTE_ANA))));
 });
+
+test("indicação: só o restaurante lê e grava a configuração (validada); pontos e códigos só o servidor", async () => {
+  const cfg = (extra = {}) => ({
+    ativa: true, pontosPorIndicacao: 500, percentualMaximo: 50, pedidoMinimoCentavos: 2000, limiteIndicacoes: 50,
+    atualizadoEm: serverTimestamp(), ...extra
+  });
+  const ref = (db, r = REST_A) => doc(db, "restaurantes", r, "config", "indicacao");
+  await assertSucceeds(setDoc(ref(como(DONO_A)), cfg()));
+  await assertSucceeds(setDoc(ref(como(MESTRE)), cfg({ ativa: false })));
+  await assertSucceeds(getDoc(ref(como(DONO_A))));
+  await assertFails(getDoc(ref(anonimo())));
+  await assertFails(getDoc(ref(como(DONO_B))));            // conta comum
+  await assertFails(setDoc(ref(como(DONO_B)), cfg()));
+  await assertFails(setDoc(ref(anonimo()), cfg()));
+  await assertFails(setDoc(ref(como(DONO_A)), cfg({ pontosPorIndicacao: 0 })));
+  await assertFails(setDoc(ref(como(DONO_A)), cfg({ pontosPorIndicacao: 100001 })));
+  await assertFails(setDoc(ref(como(DONO_A)), cfg({ percentualMaximo: 101 })));
+  await assertFails(setDoc(ref(como(DONO_A)), cfg({ ativa: "sim" })));
+  await assertFails(setDoc(ref(como(DONO_A)), cfg({ extra: 1 })));
+  await assertFails(setDoc(ref(como(DONO_A)), cfg({ atualizadoEm: new Date("2020-01-01") })));
+  await assertFails(setDoc(doc(como(DONO_A), "restaurantes", REST_A, "config", "outra"), cfg()));
+  await assertFails(deleteDoc(ref(como(DONO_A))));
+  // Pontos e códigos: nem o dono nem o Mestre pelo navegador (só o servidor)
+  for (const quem of [anonimo(), como(DONO_A), como(MESTRE), como(DONO_B)]) {
+    await assertFails(getDoc(doc(quem, "restaurantes", REST_A, "pontos", DONO_B)));
+    await assertFails(setDoc(doc(quem, "restaurantes", REST_A, "pontos", DONO_B), { saldo: 99999 }));
+    await assertFails(getDoc(doc(quem, "codigosIndicacao", "0123456789")));
+    await assertFails(setDoc(doc(quem, "codigosIndicacao", "0123456789"), { uid: DONO_B }));
+  }
+});

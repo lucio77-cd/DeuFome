@@ -69,9 +69,13 @@ function desenhar(p) {
     ...itens.map((i) => linha(`${i.quantidade}× ${i.nome}`, formatarMoeda(i.subtotalCentavos))),
     linha("Subtotal", formatarMoeda(p.subtotalCentavos)));
   // Cupom: pedidos antigos não têm esses campos, então só aparece quando existe
-  if (p.descontoCentavos > 0) {
-    resumo.append(linha(p.cupomCodigo ? `Desconto (${p.cupomCodigo})` : "Desconto", `− ${formatarMoeda(p.descontoCentavos)}`));
+  // Pedidos novos separam o cupom dos pontos de indicação; os antigos só têm descontoCentavos
+  const descontoPontos = Number(p.descontoPontosCentavos) || 0;
+  const descontoCupom = Number.isFinite(p.descontoCupomCentavos) ? p.descontoCupomCentavos : p.descontoCentavos - descontoPontos;
+  if (descontoCupom > 0) {
+    resumo.append(linha(p.cupomCodigo ? `Desconto (${p.cupomCodigo})` : "Desconto", `− ${formatarMoeda(descontoCupom)}`));
   }
+  if (descontoPontos > 0) resumo.append(linha("Pontos de indicação", `− ${formatarMoeda(descontoPontos)}`));
   resumo.append(
     linha("Entrega", p.taxaEntregaCentavos > 0 ? formatarMoeda(p.taxaEntregaCentavos) : (p.taxaOriginalCentavos > 0 && p.cupomCodigo ? `Grátis (${p.cupomCodigo})` : "Grátis")),
     linha("Total", formatarMoeda(p.totalCentavos), "total"));

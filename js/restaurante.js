@@ -3,6 +3,7 @@
 import { db } from "./firebase-config.js";
 import { $, criar, formatarMoeda, mensagemErroFirebase, toast } from "./utils.js";
 import { statusRestaurante, textoTaxa, textoHorario } from "./cliente.js";
+import { lerFavoritos, alternarFavorito } from "./favoritos.js";
 import { lerCarrinho, adicionar, carrinhoDeOutroRestaurante, totalDeItens, subtotalCentavos } from "./carrinho.js";
 import { collection, doc, getDoc, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -56,6 +57,7 @@ function desenhar(id, restaurante, categorias, produtos) {
       || String(a.nome).localeCompare(String(b.nome), "pt-BR"));
   }
   const secoes = categorias.filter((c) => porCategoria.get(c.id).length > 0);
+  const favoritos = new Set(lerFavoritos(id));
 
   const cabecalho = criar("section", { class: "card cardapio-cabecalho" },
     criar("h1", { texto: restaurante.nome }),
@@ -85,9 +87,16 @@ function desenhar(id, restaurante, categorias, produtos) {
           let acao = "";
           if (pausado) acao = criar("span", { class: "selo selo-aviso", texto: "Indisponível" });
           else if (status.aberto) acao = criar("button", { class: "btn btn-pequeno", type: "button", texto: "Adicionar", "data-produto": p.id });
+          const favorito = favoritos.has(p.id);
           return criar("div", { class: "produto" + (pausado ? " indisponivel" : "") },
             criar("div", { class: "produto-info" },
-              criar("strong", { texto: p.nome }),
+              criar("div", { class: "produto-titulo" },
+                criar("strong", { texto: p.nome }),
+                criar("button", {
+                  class: "coracao" + (favorito ? " ativo" : ""), type: "button", "data-favorito": p.id,
+                  "aria-pressed": String(favorito), "aria-label": `${favorito ? "Tirar dos" : "Adicionar aos"} favoritos: ${p.nome}`,
+                  texto: favorito ? "♥" : "♡"
+                })),
               p.descricao ? criar("p", { class: "texto-suave", texto: p.descricao }) : ""),
             criar("div", { class: "produto-preco" },
               criar("span", { texto: formatarMoeda(p.precoCentavos) }),
@@ -98,6 +107,19 @@ function desenhar(id, restaurante, categorias, produtos) {
   conteudo.replaceChildren(...blocos);
   atualizarBarra();
 }
+
+// Clique no coração (favorito)
+conteudo.addEventListener("click", (evento) => {
+  const coracao = evento.target.closest("button[data-favorito]");
+  if (!coracao || !contexto) return;
+  const produto = contexto.produtos.get(coracao.dataset.favorito);
+  const ligado = alternarFavorito(contexto.id, coracao.dataset.favorito);
+  coracao.classList.toggle("ativo", ligado);
+  coracao.textContent = ligado ? "♥" : "♡";
+  coracao.setAttribute("aria-pressed", String(ligado));
+  coracao.setAttribute("aria-label", `${ligado ? "Tirar dos" : "Adicionar aos"} favoritos: ${produto ? produto.nome : ""}`);
+  toast(ligado ? "Adicionado aos favoritos." : "Removido dos favoritos.", "sucesso", 1200);
+});
 
 // Clique em "Adicionar"
 conteudo.addEventListener("click", (evento) => {
