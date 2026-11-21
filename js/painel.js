@@ -3,6 +3,7 @@
 // aqui ficam as validações de tela e o cuidado para nunca misturar dados de dois restaurantes.
 
 import { auth, db } from "./firebase-config.js";
+import { restauranteUnico, contaGestora } from "./restaurante-unico.js";
 import { $, criar, botaoDe, executar, mensagemErroFirebase, paraCentavos, centavosParaTexto, formatarMoeda, toast } from "./utils.js";
 import { removerAparelho } from "./notificacoes.js";
 import { signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -14,7 +15,6 @@ const TAXA_MAXIMA = 100000;   // R$ 1.000,00
 
 let carga = 0;          // muda a cada login/logout/troca de restaurante: respostas antigas são descartadas
 let restauranteId = "";
-let restaurantes = [];  // [{ id, nome }]
 let categorias = [];
 let produtos = [];
 
@@ -49,10 +49,7 @@ function limparDados() {
 
 function limparTela() {
   restauranteId = "";
-  restaurantes = [];
   limparDados();
-  $("#seletorRestaurante").replaceChildren();
-  $("#seletorArea").classList.add("oculto");
   $("#semVinculo").classList.add("oculto");
   $("#erroCarga").classList.add("oculto");
   mostrarConteudo(false);
@@ -88,10 +85,7 @@ $("#loginForm").addEventListener("submit", (evento) => {
 $("#sair").addEventListener("click", async () => {
   const usuarioAtual = auth.currentUser;
   if (usuarioAtual) {
-    const limpar = (async () => {
-      const vinculos = await getDocs(collection(db, "usuarios", usuarioAtual.uid, "restaurantes"));
-      await removerAparelho(vinculos.docs.map((d) => d.id));
-    })().catch(() => {});
+    const limpar = removerAparelho(restauranteId ? [restauranteId] : []).catch(() => {});
     await Promise.race([limpar, new Promise((resolve) => setTimeout(resolve, 4000))]);
   }
   signOut(auth);
@@ -103,39 +97,21 @@ onAuthStateChanged(auth, async (user) => {
   $("#loginCard").classList.toggle("oculto", !!user);
   $("#app").classList.toggle("oculto", !user);
   if (!user) return;
-  await carregarVinculos(user.uid, minha);
+  await carregarVinculos(user, minha);
 });
 
-// ---------- Restaurantes vinculados à conta ----------
-async function carregarVinculos(uid, minha) {
+// ---------- Restaurante único ----------
+async function carregarVinculos(user, minha) {
   $("#erroCarga").classList.add("oculto");
   try {
-    const indice = await getDocs(collection(db, "usuarios", uid, "restaurantes"));
-    const ids = indice.docs.filter((item) => item.data().ativo !== false).map((item) => item.id);
-    // O nome vem do próprio restaurante (o índice guarda só uma cópia que pode ficar velha).
-    // Restaurante desativado nega a leitura (permission-denied) e simplesmente sai da lista.
-    const leituras = await Promise.allSettled(ids.map((id) => getDoc(doc(db, "restaurantes", id))));
-    if (minha !== carga) return;
-
-    const falha = leituras.find((r) => r.status === "rejected" && r.reason?.code !== "permission-denied");
-    if (falha) throw falha.reason;
-
-    restaurantes = [];
-    leituras.forEach((resultado, i) => {
-      if (resultado.status === "fulfilled" && resultado.value.exists()) {
-        restaurantes.push({ id: ids[i], nome: resultado.value.data().nome || "Restaurante" });
-      }
-    });
-
-    if (!restaurantes.length) {
+    if (!contaGestora(user)) {
       $("#tituloRestaurante").textContent = "Conta ainda não vinculada";
       $("#semVinculo").classList.remove("oculto");
       return;
     }
-
-    montarSeletor(restaurantes[0].id);
-    $("#seletorArea").classList.toggle("oculto", restaurantes.length < 2);
-    restauranteId = restaurantes[0].id;
+    const id = await restauranteUnico();
+    if (minha !== carga) return;
+    restauranteId = id;
     await carregarPainel(minha);
   } catch (erro) {
     if (minha !== carga) return;
@@ -144,23 +120,11 @@ async function carregarVinculos(uid, minha) {
   }
 }
 
-function montarSeletor(selecionadoId) {
-  const seletor = $("#seletorRestaurante");
-  seletor.replaceChildren(...restaurantes.map((item) => criar("option", { value: item.id, texto: item.nome })));
-  seletor.value = selecionadoId;
-}
-
-$("#seletorRestaurante").addEventListener("change", async (evento) => {
-  const minha = ++carga;
-  restauranteId = evento.target.value;
-  await carregarPainel(minha);
-});
-
 $("#tentarDeNovo").addEventListener("click", () => {
   if (!auth.currentUser) return;
   const minha = ++carga;
   if (restauranteId) carregarPainel(minha);
-  else carregarVinculos(auth.currentUser.uid, minha);
+  else carregarVinculos(auth.currentUser, minha);
 });
 
 // ---------- Carga do restaurante selecionado ----------
@@ -251,11 +215,6 @@ $("#configForm").addEventListener("submit", (evento) => {
     if (id === restauranteId) {
       $("#tituloRestaurante").textContent = nome;
       $("#taxa").value = centavosParaTexto(taxa);
-      const item = restaurantes.find((r) => r.id === id);
-      if (item) {
-        item.nome = nome;
-        montarSeletor(id);
-      }
     }
     toast("Configurações salvas.", "sucesso");
   });

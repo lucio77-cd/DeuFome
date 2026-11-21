@@ -1,5 +1,6 @@
 // Deu Fome — dashboard do restaurante. Lê só os resumos diários (restaurantes/{id}/resumos), nunca todos os pedidos.
 import { auth, db } from "./firebase-config.js";
+import { restauranteUnico, contaGestora } from "./restaurante-unico.js";
 import { $, criar, formatarMoeda, mensagemErroFirebase } from "./utils.js";
 import { totalizar, intervalo } from "./dashboard-calculo.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -78,22 +79,18 @@ async function carregar() {
 
 function escolher(id) { restauranteId = id; $("#conteudo").classList.remove("oculto"); carregar(); }
 $("#periodo").addEventListener("change", carregar);
-$("#seletorRestaurante").addEventListener("change", (e) => escolher(e.target.value));
 
 onAuthStateChanged(auth, async (user) => {
   const minha = ++carga;
   $("#semLogin").classList.toggle("oculto", !!user);
   $("#app").classList.toggle("oculto", !user);
-  for (const s of ["#semVinculo", "#seletorArea", "#conteudo"]) $(s).classList.add("oculto");
+  for (const s of ["#semVinculo", "#conteudo"]) $(s).classList.add("oculto");
   if (!user) return;
+  if (!contaGestora(user)) { $("#semVinculo").classList.remove("oculto"); return; }
   try {
-    const snapshot = await getDocs(collection(db, "usuarios", user.uid, "restaurantes"));
+    const id = await restauranteUnico();
     if (minha !== carga) return;
-    const vinculos = snapshot.docs.map((d) => ({ ...d.data(), id: d.id })).filter((v) => v.ativo !== false);
-    if (!vinculos.length) { $("#semVinculo").classList.remove("oculto"); return; }
-    $("#seletorRestaurante").replaceChildren(...vinculos.map((v) => criar("option", { value: v.id, texto: v.nome || v.id })));
-    $("#seletorArea").classList.toggle("oculto", vinculos.length < 2);
-    escolher(vinculos[0].id);
+    escolher(id);
   } catch (erro) {
     if (minha !== carga) return;
     $("#erroCarga").textContent = mensagemErroFirebase(erro);

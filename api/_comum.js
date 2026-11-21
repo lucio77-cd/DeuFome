@@ -69,6 +69,8 @@ async function emSegundoPlano(tarefa) {
 // ---------- Quem está chamando (painel do restaurante) ----------
 // ATENÇÃO: mesmo UID do isMaster() em firestore.rules. Se mudar um, mude o outro.
 const MASTER_UID = "KZhENlWEtPNO5w2t6pgh8NTE0wW2";
+// UID da conta do dono do restaurante (único). ATENÇÃO: mesmo UID de isDono() em firestore.rules.
+const DONO_UID = "VnchvHyeG2WeD1kikVKKsOEzx4V2";
 
 // Confere o login (token do Firebase Auth enviado em "Authorization: Bearer ...") e devolve o UID.
 async function usuarioDaRequisicao(req) {
@@ -101,13 +103,11 @@ async function clienteDaRequisicao(req) {
   return { uid: token.uid };
 }
 
-// Só o Mestre ou um membro ATIVO de um restaurante ATIVO pode agir naquele restaurante
-// (mesma regra de canManageRestaurant() em firestore.rules).
+// Só o Mestre ou o dono; o dono só com o restaurante ATIVO (mesma regra de canManageRestaurant() em firestore.rules).
 async function exigirGestor(db, uid, restauranteId) {
   if (uid === MASTER_UID) return;
-  const restRef = db.collection("restaurantes").doc(restauranteId);
-  const [rest, membro] = await Promise.all([restRef.get(), restRef.collection("membros").doc(uid).get()]);
-  if (!rest.exists || rest.data().ativo !== true || !membro.exists || membro.data().ativo !== true) {
+  const rest = await db.collection("restaurantes").doc(restauranteId).get();
+  if (uid !== DONO_UID || !rest.exists || rest.data().ativo !== true) {
     throw new ErroPedido(403, "Esta conta não tem permissão neste restaurante.");
   }
 }
@@ -203,6 +203,6 @@ async function limitarPorJanela(db, chave, maximo, janelaMs, mensagem) {
 
 module.exports = {
   ErroPedido, iniciarFirebase, hash, idPublicoDoPedido, emSegundoPlano, limitarPorJanela,
-  MASTER_UID, usuarioDaRequisicao, clienteDaRequisicao, exigirGestor,
+  MASTER_UID, DONO_UID, usuarioDaRequisicao, clienteDaRequisicao, exigirGestor,
   ipDoCliente, origemDe, texto, lerCorpo, moeda, enviarAviso
 };

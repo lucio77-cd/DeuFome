@@ -6,7 +6,6 @@ rules_version = '2';
 //
 // Modelo:
 //   restaurantes/{id}                      dados e configurações (leitura pública só se ativo)
-//   restaurantes/{id}/membros/{uid}        quem pode gerenciar (criado só pelo Mestre)
 //   restaurantes/{id}/categorias/{id}      categorias do cardápio (leitura pública só se ativas)
 //   restaurantes/{id}/produtos/{id}        produtos (preço em centavos; nunca apagados, só arquivados)
 //   restaurantes/{id}/ingredientes/{id}    ingredientes e preço de compra (PRIVADO: só o restaurante)
@@ -18,7 +17,6 @@ rules_version = '2';
 //   restaurantes/{id}/resumos/{AAAA-MM-DD} resumo diário somado pelo servidor (dashboard); o restaurante só lê
 //   restaurantes/{id}/dispositivos/{token} aparelhos do restaurante para push (o servidor lê; o painel grava)
 //   restaurantes/{id}/contadores/...       número sequencial dos pedidos (só o servidor; negado aqui)
-//   usuarios/{uid}/restaurantes/{id}       índice privado de vínculos (escrito só pelo Mestre)
 //   clientes/{uid}/pedidos/{id}            "Meus pedidos" do cliente logado com o Google (só o servidor grava; só o dono lê)
 //   _limites/...                           controle de abuso do servidor (negado aqui)
 //
@@ -43,16 +41,15 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/restaurantes/$(restauranteId)).data.ativo == true;
     }
 
-    // Membro ativo de um restaurante que também está ativo
-    function isMember(restauranteId) {
+    // Conta do dono (única) com o restaurante ativo. ATENÇÃO: mesmo UID de DONO_UID em api/_comum.js.
+    function isDono(restauranteId) {
       return signedIn()
-        && exists(/databases/$(database)/documents/restaurantes/$(restauranteId)/membros/$(request.auth.uid))
-        && get(/databases/$(database)/documents/restaurantes/$(restauranteId)/membros/$(request.auth.uid)).data.ativo == true
+        && request.auth.uid == 'VnchvHyeG2WeD1kikVKKsOEzx4V2'
         && restauranteAtivo(restauranteId);
     }
 
     function canManageRestaurant(restauranteId) {
-      return isMaster() || isMember(restauranteId);
+      return isMaster() || isDono(restauranteId);
     }
 
     // "HH:MM" de 00:00 a 23:59 (a virada da meia-noite é permitida: abre 18:00, fecha 02:00)
@@ -132,23 +129,18 @@ service cloud.firestore {
 
     // ---------- Restaurantes ----------
     match /restaurantes/{restauranteId} {
-      // Público lê só restaurante ativo; Mestre e membros leem sempre (o Mestre vê os desativados)
-      allow read: if resource.data.ativo == true || isMaster() || isMember(restauranteId);
+      // Público lê só restaurante ativo; Mestre e o dono leem sempre (o Mestre vê os desativados)
+      allow read: if resource.data.ativo == true || isMaster() || isDono(restauranteId);
       allow create: if isMaster();
       // Dono só altera os campos de configuração, validados; o Mestre altera tudo (inclusive "ativo")
       allow update: if isMaster()
-        || (isMember(restauranteId)
+        || (isDono(restauranteId)
           && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['nome', 'taxaEntregaCentavos', 'horarioAbertura', 'horarioFechamento', 'aberto', 'atualizadoEm'])
           && validRestaurantData(request.resource.data)
           && request.resource.data.atualizadoEm == request.time);
       // Restaurante nunca é apagado pelo app: desative em vez de excluir (apagar só pelo Console)
       allow delete: if false;
-
-      match /membros/{uid} {
-        allow read: if isMaster() || (signedIn() && request.auth.uid == uid);
-        allow create, update, delete: if isMaster();
-      }
 
       match /categorias/{categoriaId} {
         // Público: só categoria ativa de restaurante ativo. Painel: tudo (inclusive categorias inativas).
@@ -247,12 +239,6 @@ service cloud.firestore {
           && request.resource.data.atualizadoEm == request.time;
         allow delete: if canManageRestaurant(restauranteId);
       }
-    }
-
-    // ---------- Índice de vínculos do usuário ----------
-    match /usuarios/{uid}/restaurantes/{restauranteId} {
-      allow read: if isMaster() || (signedIn() && request.auth.uid == uid);
-      allow create, update, delete: if isMaster();
     }
 
     // ---------- Meus pedidos (cliente logado com o Google) ----------

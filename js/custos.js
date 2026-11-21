@@ -4,6 +4,7 @@
 // Quando o preço de um ingrediente muda, as receitas que o usam são recalculadas aqui; os pedidos já feitos
 // NÃO mudam, porque o servidor copiou o custo para dentro do pedido na hora da venda (api/criar-pedido.js).
 import { auth, db } from "./firebase-config.js";
+import { restauranteUnico, contaGestora } from "./restaurante-unico.js";
 import { $, criar, formatarMoeda, executar, mensagemErroFirebase, toast } from "./utils.js";
 import {
   UNIDADES, ROTULO_BASE, unidadesDaBase, lerDecimal, microDeReais, custoMicroPorBase, quantidadeEmBase,
@@ -383,24 +384,19 @@ $("#linhasReceita").addEventListener("change", (e) => {
 $("#receitaExtra").addEventListener("input", atualizarResumo);
 $("#salvarReceita").addEventListener("click", (e) => executar(e.currentTarget, salvarReceita));
 $("#excluirReceita").addEventListener("click", (e) => executar(e.currentTarget, excluirReceita));
-$("#seletorRestaurante").addEventListener("change", (e) => carregarRestaurante(e.target.value));
 
 onAuthStateChanged(auth, async (user) => {
   const minha = ++carga;
   $("#semLogin").classList.toggle("oculto", !!user);
   $("#app").classList.toggle("oculto", !user);
   $("#semVinculo").classList.add("oculto");
-  $("#seletorArea").classList.add("oculto");
   $("#conteudo").classList.add("oculto");
   if (!user) return;
+  if (!contaGestora(user)) { $("#semVinculo").classList.remove("oculto"); return; }
   try {
-    const snapshot = await getDocs(collection(db, "usuarios", user.uid, "restaurantes"));
+    const id = await restauranteUnico();
     if (minha !== carga) return;
-    const vinculos = snapshot.docs.map((d) => ({ ...d.data(), id: d.id })).filter((v) => v.ativo !== false);
-    if (!vinculos.length) { $("#semVinculo").classList.remove("oculto"); return; }
-    $("#seletorRestaurante").replaceChildren(...vinculos.map((v) => criar("option", { value: v.id, texto: v.nome || v.id })));
-    $("#seletorArea").classList.toggle("oculto", vinculos.length < 2);
-    carregarRestaurante(vinculos[0].id);
+    carregarRestaurante(id);
   } catch (erro) {
     if (minha !== carga) return;
     $("#erroCarga").textContent = mensagemErroFirebase(erro);

@@ -13,6 +13,7 @@ const atualizarStatus = require("../api/atualizar-status.js");
 const cancelarPedido = require("../api/cancelar-pedido.js");
 const validarCupom = require("../api/validar-cupom.js");
 const { diaSP } = require("../api/_status-regras.js");
+const { DONO_UID } = require("../api/_comum.js");
 
 const R = "restaurantes/r1";
 const chave = (n) => String(n).padStart(24, "b");
@@ -23,7 +24,6 @@ function semear() {
   banco.gravar(`${R}/categorias/c`, { ativo: true, nome: "Lanches" });
   banco.gravar(`${R}/produtos/p1`, { nome: "X-Salada", precoCentavos: 1500, ativo: true, disponivel: true, categoriaId: "c" });
   banco.gravar(`${R}/produtos/p2`, { nome: "Suco", precoCentavos: 600, ativo: true, disponivel: true, categoriaId: "c" });
-  banco.gravar(`${R}/membros/dono`, { ativo: true });
   banco.gravar(`${R}/cupons/BEMVINDO10`, { tipo: "percentual", valor: 10, ativo: true, usos: 0, limiteUsos: 3, minimoCentavos: 0 });
   banco.gravar(`${R}/cupons/FRETE`, { tipo: "frete_gratis", ativo: true, usos: 0 });
 }
@@ -36,7 +36,7 @@ const pedir = (n, itens, extra = {}, pagamento = "pix") => chamar(criarPedido, {
     entrega: { endereco: `Rua ${n}, 1`, referencia: "" }, observacao: "", pagamento: { forma: pagamento }, ...extra
   }
 });
-const mudar = (id, st) => chamar(atualizarStatus, { token: "dono", corpo: { restauranteId: "r1", pedidoId: id, status: st } });
+const mudar = (id, st) => chamar(atualizarStatus, { token: DONO_UID, corpo: { restauranteId: "r1", pedidoId: id, status: st } });
 
 test("dia completo: números do dashboard batem com a conta feita à mão", async () => {
   semear();

@@ -50,12 +50,10 @@ async function rodarTestes() {
   const usuario = auth.currentUser;
   const gravarDiagnostico = () => setDoc(doc(db, "_diagnostico", "teste"), { criadoEm: serverTimestamp() });
   const listarRestaurantes = () => getDocs(collection(db, "restaurantes"));
-  const indiceDeOutraConta = () => getDocs(collection(db, "usuarios", "uid-de-outra-conta", "restaurantes"));
 
   if (!usuario) {
     await exigirNegado("Sem login: gravar", gravarDiagnostico, "Gravação anônima negada, como esperado.");
     await exigirNegado("Sem login: listar restaurantes", listarRestaurantes, "Lista de restaurantes negada.");
-    await exigirNegado("Sem login: ler vínculos de outra conta", indiceDeOutraConta, "Leitura negada.");
     if (minha === rodada) mostrar("Contas autorizadas", "aviso", "Entre abaixo com a conta Mestre e depois com a de um restaurante para testar o resto.");
     return;
   }
@@ -73,9 +71,6 @@ async function rodarTestes() {
   mostrar("Conta conectada", "ok", "Não é a conta Mestre: testando o isolamento.");
   await exigirNegado("Restaurante: gravar diagnóstico", gravarDiagnostico, "Só o Mestre grava aqui.");
   await exigirNegado("Restaurante: listar todos os restaurantes", listarRestaurantes, "Só o Mestre lista a plataforma.");
-  await exigirNegado("Restaurante: ler vínculos de outra conta", indiceDeOutraConta, "Cada conta só lê o próprio índice.");
-  await exigirPermitido("Restaurante: ler o próprio índice",
-    () => getDocs(collection(db, "usuarios", usuario.uid, "restaurantes")), "Leitura do próprio índice permitida.");
 }
 
 $("#btnEntrar").addEventListener("click", async () => {

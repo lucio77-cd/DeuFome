@@ -3,6 +3,7 @@
 // Ele digita o código no carrinho e o servidor (/api/validar-cupom e /api/criar-pedido) confere e calcula.
 // "usos" só o servidor altera (soma ao pedir, devolve ao cancelar): este painel nunca grava esse campo ao editar.
 import { auth, db } from "./firebase-config.js";
+import { restauranteUnico, contaGestora } from "./restaurante-unico.js";
 import { $, criar, formatarMoeda, paraCentavos, executar, mensagemErroFirebase, toast } from "./utils.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { collection, deleteDoc, doc, getDocs, serverTimestamp, setDoc, Timestamp, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -221,24 +222,19 @@ $("#listaCupons").addEventListener("click", (e) => {
   if (botaoAlternar) executar(botaoAlternar, () => alternar(botaoAlternar.dataset.alternar));
   if (botaoExcluir) executar(botaoExcluir, () => excluir(botaoExcluir.dataset.excluir));
 });
-$("#seletorRestaurante").addEventListener("change", (e) => carregarRestaurante(e.target.value));
 
 onAuthStateChanged(auth, async (user) => {
   const minha = ++carga;
   $("#semLogin").classList.toggle("oculto", !!user);
   $("#app").classList.toggle("oculto", !user);
   $("#semVinculo").classList.add("oculto");
-  $("#seletorArea").classList.add("oculto");
   $("#conteudo").classList.add("oculto");
   if (!user) return;
+  if (!contaGestora(user)) { $("#semVinculo").classList.remove("oculto"); return; }
   try {
-    const snapshot = await getDocs(collection(db, "usuarios", user.uid, "restaurantes"));
+    const id = await restauranteUnico();
     if (minha !== carga) return;
-    const vinculos = snapshot.docs.map((d) => ({ ...d.data(), id: d.id })).filter((v) => v.ativo !== false);
-    if (!vinculos.length) { $("#semVinculo").classList.remove("oculto"); return; }
-    $("#seletorRestaurante").replaceChildren(...vinculos.map((v) => criar("option", { value: v.id, texto: v.nome || v.id })));
-    $("#seletorArea").classList.toggle("oculto", vinculos.length < 2);
-    carregarRestaurante(vinculos[0].id);
+    carregarRestaurante(id);
   } catch (erro) {
     if (minha !== carga) return;
     $("#erroCarga").textContent = mensagemErroFirebase(erro);

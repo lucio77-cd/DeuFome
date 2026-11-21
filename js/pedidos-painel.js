@@ -2,6 +2,7 @@
 // "Em andamento" é escutado ao vivo; o histórico (pedidos encerrados) é carregado por dia.
 // A tela só mostra/esconde; quem protege os dados é o firestore.rules.
 import { auth, db } from "./firebase-config.js";
+import { restauranteUnico, contaGestora } from "./restaurante-unico.js";
 import { $, criar, formatarMoeda, formatarDataHora, formatarTelefone, ROTULO_STATUS, STATUS_PEDIDO, executar, mensagemErroFirebase, toast, chamarApi } from "./utils.js";
 import { suportado, permissao, ativar, desativar, sincronizar } from "./notificacoes.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -304,7 +305,6 @@ function aoClicarNosPedidos(evento) {
 lista.addEventListener("click", aoClicarNosPedidos);
 listaHistorico.addEventListener("click", aoClicarNosPedidos);
 
-$("#seletorRestaurante").addEventListener("change", (evento) => iniciarEscuta(evento.target.value));
 $("#btnHistorico").addEventListener("click", carregarHistorico);
 $("#dataHistorico").addEventListener("change", carregarHistorico);
 
@@ -316,22 +316,18 @@ onAuthStateChanged(auth, async (user) => {
   $("#semLogin").classList.toggle("oculto", !!user);
   $("#app").classList.toggle("oculto", !user);
   $("#semVinculo").classList.add("oculto");
-  $("#seletorArea").classList.add("oculto");
   $("#avisosArea").classList.add("oculto");
   $("#historicoArea").classList.add("oculto");
   if (!user) return;
+  if (!contaGestora(user)) {
+    $("#semVinculo").classList.remove("oculto");
+    return;
+  }
 
   try {
-    const snapshot = await getDocs(collection(db, "usuarios", user.uid, "restaurantes"));
+    const id = await restauranteUnico();
     if (minha !== carga) return;
-    const vinculos = snapshot.docs.map((d) => ({ ...d.data(), id: d.id })).filter((v) => v.ativo !== false);
-    if (!vinculos.length) {
-      $("#semVinculo").classList.remove("oculto");
-      return;
-    }
-    $("#seletorRestaurante").replaceChildren(...vinculos.map((v) => criar("option", { value: v.id, texto: v.nome || v.id })));
-    $("#seletorArea").classList.toggle("oculto", vinculos.length < 2);
-    iniciarEscuta(vinculos[0].id);
+    iniciarEscuta(id);
   } catch (erro) {
     if (minha !== carga) return;
     lista.replaceChildren(criar("p", { class: "mensagem erro", texto: mensagemErroFirebase(erro) }));

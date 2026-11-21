@@ -4,11 +4,11 @@ Plataforma beta de pedidos para restaurantes de Treze Tílias (SC), construída 
 
 ## Etapa 1 — Painéis e cardápio
 
-- Navegação do cliente: barra fixa embaixo (Início, Carrinho, Pedidos). Restaurante e administração **não têm link nas telas do cliente**: entre direto por `/painel` e `/admin`.
-- Área do Mestre (`/admin`): cadastra restaurantes, vincula o UID do responsável e desativa/reativa restaurantes.
+- Navegação do cliente: barra fixa embaixo (Início, Carrinho, Pedidos). Restaurante e administração **não têm link nas telas do cliente**: entre direto por `/painel`.
+- O projeto atende **um restaurante só**. Gestores: o Mestre e a conta do dono, identificados pelo UID (`MASTER_UID`, `DONO_UID` em `js/firebase-config.js` e `api/_comum.js`; `isMaster()` e `isDono()` em `firestore.rules` — mantenha os mesmos UIDs nos três lugares). Não há mais `/admin`: o restaurante é criado/ativado/desativado direto no Console do Firebase.
 - Área do restaurante (`/painel`): configura nome, taxa, horário e se está aceitando pedidos.
 - Cardápio: categorias e produtos. Produto não é apagado: é **arquivado** (e pode ser restaurado), para não perder o histórico dos pedidos. Também dá para **pausar** um produto (indisponível) com um toque.
-- Isolamento multi-restaurante: cada conta acessa somente os restaurantes vinculados a ela.
+- Só o Mestre e o dono acessam os painéis. A home leva direto ao cardápio do restaurante (`RESTAURANTE_ID` em `js/firebase-config.js`; vazio = usa o único restaurante ativo).
 - Valores monetários armazenados em centavos (inteiros). O campo de preço aceita `12,50`, `12.50` e `1.250,50`.
 
 ## Etapa 2 — Praça e cardápio público (sem login)
@@ -101,17 +101,14 @@ Ainda não inclui: pagamento online e captcha contra pedidos falsos (veja `PLANO
 
 ## Fluxo de cadastro
 
-1. O Mestre entra em `/admin/`.
-2. Cria a conta do responsável no Firebase Authentication (Console).
-3. Informa o nome do restaurante e o UID do responsável no painel (o UID é conferido por formato e por uma confirmação).
-4. O painel grava restaurante, associação de membro e índice privado do usuário em uma única operação atômica.
-5. O responsável entra em `/painel/` e administra seu cardápio e seus pedidos.
-6. Para tirar o acesso de um restaurante, o Mestre usa **Desativar**: nada é apagado e dá para **Reativar** depois. Restaurante desativado some da praça.
+1. No Console do Firebase, crie a conta do dono (Authentication, e-mail/senha) e confira que o UID dela é o `DONO_UID` configurado.
+2. Crie o documento `restaurantes/{id}` (nome, taxa, horários, `ativo: true`) e, se quiser, cole o `{id}` em `RESTAURANTE_ID`.
+3. O dono entra em `/painel/` e administra cardápio e pedidos.
+4. Para tirar o acesso, ponha `ativo: false` no restaurante (o dono perde acesso; o Mestre continua).
 
 ## Estrutura Firestore
 
 - `restaurantes/{restauranteId}` — dados gerais e configurações (`ativo` só o Mestre altera). Leitura pública só se `ativo == true`.
-- `restaurantes/{restauranteId}/membros/{uid}` — associação criada somente pelo Mestre.
 - `restaurantes/{restauranteId}/categorias/{categoriaId}` — categorias do cardápio (`nome`, `ativo`, `ordem`). Leitura pública só das ativas.
 - `restaurantes/{restauranteId}/produtos/{produtoId}` — produtos: `nome`, `descricao`, `precoCentavos`, `categoriaId`, `disponivel`, `ativo` (falso = arquivado). Leitura pública só dos ativos.
 - `restaurantes/{restauranteId}/pedidos/{pedidoId}` — pedidos (criados e alterados só pelo servidor): `numero`, `status`, `itens` (nome, preço e custo copiados), `subtotalCentavos`, `descontoCentavos`, `cupom`, `taxaEntregaCentavos`, `totalCentavos`, `custoTotalMicro`, `cliente`, `entrega`, `pagamento`, `observacao`. **Só o restaurante (e o Mestre) lê.**
@@ -119,7 +116,6 @@ Ainda não inclui: pagamento online e captcha contra pedidos falsos (veja `PLANO
 - `restaurantes/{restauranteId}/acompanhamento/{pedidoId}` — versão pública do pedido, sem dados pessoais (`numero`, `status`, `primeiroNome`, `itens` com nome/quantidade/subtotal, valores, `pagamento`, `motivoCancelamento`). Criada junto com o pedido; o cliente lê só pelo ID (sem listagem) e o painel atualiza o status nos dois documentos no mesmo lote.
 - `restaurantes/{restauranteId}/dispositivos/{token}` — aparelhos do restaurante que recebem push. O painel cadastra e remove; só o servidor lê.
 - `restaurantes/{restauranteId}/contadores/pedidos` e `_limites/{hash}` — uso interno do servidor (negados ao navegador).
-- `usuarios/{uid}/restaurantes/{restauranteId}` — índice privado dos restaurantes vinculados ao usuário.
 
 As regras negam as coleções antigas e qualquer caminho não listado.
 
@@ -146,11 +142,11 @@ Preço até R$ 10.000,00, taxa de entrega até R$ 1.000,00, horários no formato
 - `restaurante.html` — Cardápio público (`/restaurante?r=ID`).
 - `carrinho.html` — Carrinho e finalização.
 - `pedido.html` — Acompanhamento do pedido.
-- `admin/` — Painel do Mestre. `painel/` — Painel do restaurante (`painel/pedidos.html` = pedidos recebidos).
+- `painel/` — Painel do restaurante (`painel/pedidos.html` = pedidos recebidos).
 - `diagnostico.html` — Testes de configuração, regras e isolamento.
 - `api/criar-pedido.js` — Função serverless que cria o pedido (preço calculado no servidor).
 - `css/` — `base.css`, `painel.css`, `cliente.css`, `pedidos.css`.
-- `js/` — `firebase-config.js`, `utils.js`, `cliente.js`, `carrinho.js`, `praca.js`, `restaurante.js`, `carrinho-pagina.js`, `pedido.js`, `pedidos-painel.js`, `admin.js`, `painel.js`, `diagnostico.js`.
+- `js/` — `firebase-config.js`, `utils.js`, `cliente.js`, `carrinho.js`, `praca.js`, `restaurante.js`, `carrinho-pagina.js`, `pedido.js`, `pedidos-painel.js`, `restaurante-unico.js`, `painel.js`, `diagnostico.js`.
 - `package.json` — dependência `firebase-admin` da função.
 - `firestore.rules` — Regras de segurança. `firebase.json` e `firestore.indexes.json` — deploy das regras e emulador.
 - `tests/` — Testes: das regras no emulador (`regras.test.mjs`, `package.json` próprio) e das funções `/api` e cálculos, sem emulador (`npm test` na raiz).

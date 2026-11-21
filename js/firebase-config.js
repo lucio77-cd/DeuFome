@@ -20,6 +20,8 @@ export const MASTER_UID = "KZhENlWEtPNO5w2t6pgh8NTE0wW2";
 // ID do restaurante único (o projeto agora atende um restaurante só). Cole aqui o ID que aparece em /admin.
 // Vazio = a home usa o único restaurante ativo que encontrar (funciona igual, só faz uma leitura a mais).
 export const RESTAURANTE_ID = "";
+// UID da conta do dono do restaurante (mesmo UID de isDono() em firestore.rules). Só serve para mostrar/esconder telas.
+export const DONO_UID = "VnchvHyeG2WeD1kikVKKsOEzx4V2";
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getFirestore(app);

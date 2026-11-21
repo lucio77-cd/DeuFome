@@ -10,8 +10,8 @@ import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebas
 import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } from "firebase/firestore";
 
 const MESTRE = "KZhENlWEtPNO5w2t6pgh8NTE0wW2";
-const DONO_A = "donoRestauranteA00000000001";
-const DONO_B = "donoRestauranteB00000000002";
+const DONO_A = "VnchvHyeG2WeD1kikVKKsOEzx4V2";   // conta do dono (isDono() em firestore.rules)
+const DONO_B = "contaComumQualquer0000000002";   // qualquer outra conta: sem acesso ao painel
 const REST_A = "restA";
 const REST_B = "restB";
 const PEDIDO = "abcdef0123456789abcdef01"; // 24 caracteres
@@ -30,9 +30,8 @@ beforeEach(async () => {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
-    for (const [id, dono] of [[REST_A, DONO_A], [REST_B, DONO_B]]) {
+    for (const id of [REST_A, REST_B]) {
       await setDoc(doc(db, "restaurantes", id), { nome: id, ativo: true, aberto: true });
-      await setDoc(doc(db, "restaurantes", id, "membros", dono), { uid: dono, ativo: true });
       await setDoc(doc(db, "restaurantes", id, "pedidos", PEDIDO), {
         numero: 1, status: "novo", cliente: { nome: "Ana", telefone: "49999999999" },
         entrega: { endereco: "Rua A, 1" }, totalCentavos: 1000

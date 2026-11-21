@@ -12,7 +12,7 @@ const criarPedido = require("../api/criar-pedido.js");
 const atualizarStatus = require("../api/atualizar-status.js");
 const cancelarPedido = require("../api/cancelar-pedido.js");
 const validarCupom = require("../api/validar-cupom.js");
-const { MASTER_UID } = require("../api/_comum.js");
+const { MASTER_UID, DONO_UID } = require("../api/_comum.js");
 const { diaSP } = require("../api/_status-regras.js");
 
 const R = "restaurantes/r1";
@@ -23,9 +23,7 @@ function semear() {
   banco.gravar(`${R}/categorias/cat1`, { ativo: true, nome: "Lanches" });
   banco.gravar(`${R}/produtos/p1`, { nome: "X-Salada", precoCentavos: 1500, ativo: true, disponivel: true, categoriaId: "cat1" });
   banco.gravar(`${R}/produtos/p2`, { nome: "Suco", precoCentavos: 600, ativo: true, disponivel: true, categoriaId: "cat1" });
-  banco.gravar(`${R}/membros/donoR1`, { ativo: true });
   banco.gravar("restaurantes/r2", { nome: "Outro", ativo: true, aberto: true, horarioAbertura: "00:00", horarioFechamento: "00:00", taxaEntregaCentavos: 0 });
-  banco.gravar("restaurantes/r2/membros/donoR2", { ativo: true });
 }
 beforeEach(semear);
 
@@ -51,7 +49,7 @@ const acompDoc = (id) => banco.ler(`${R}/acompanhamento/${id}`);
 
 async function ate(pedidoId, ...passos) {
   for (const p of passos) {
-    const r = await status("donoR1", pedidoId, p);
+    const r = await status(DONO_UID, pedidoId, p);
     assert.equal(r.codigo, 200, JSON.stringify(r.corpo));
   }
 }
@@ -106,7 +104,7 @@ test("fluxo completo até entregue soma faturamento, produtos e pagamento no res
 test("repetir 'entregue' (duplo toque) não soma duas vezes", async () => {
   const id = await novoPedido();
   await ate(id, "preparando", "saiu_para_entrega", "entregue");
-  const de_novo = await status("donoR1", id, "entregue");
+  const de_novo = await status(DONO_UID, id, "entregue");
   assert.equal(de_novo.codigo, 200);
   assert.equal(de_novo.corpo.jaEstava, true);
   assert.equal(resumo().entregues, 1);
@@ -115,17 +113,17 @@ test("repetir 'entregue' (duplo toque) não soma duas vezes", async () => {
 
 test("transição inválida é recusada (409) e não altera nada", async () => {
   const id = await novoPedido();
-  const r = await status("donoR1", id, "entregue"); // novo > entregue pula etapas
+  const r = await status(DONO_UID, id, "entregue"); // novo > entregue pula etapas
   assert.equal(r.codigo, 409);
   assert.equal(pedidoDoc(id).status, "novo");
   assert.equal(resumo().entregues, undefined);
   await ate(id, "cancelado");
-  assert.equal((await status("donoR1", id, "preparando")).codigo, 409); // cancelado é final
+  assert.equal((await status(DONO_UID, id, "preparando")).codigo, 409); // cancelado é final
 });
 
 test("cancelar com motivo: conta cancelamento, não conta faturamento, cliente vê o motivo", async () => {
   const id = await novoPedido();
-  const r = await status("donoR1", id, "cancelado", "Sem ingrediente");
+  const r = await status(DONO_UID, id, "cancelado", "Sem ingrediente");
   assert.equal(r.codigo, 200);
   assert.equal(pedidoDoc(id).motivoCancelamento, "Sem ingrediente");
   assert.equal(acompDoc(id).motivoCancelamento, "Sem ingrediente");
@@ -138,33 +136,31 @@ test("cancelar com motivo: conta cancelamento, não conta faturamento, cliente v
 
 test("motivo muito longo é recusado (400)", async () => {
   const id = await novoPedido();
-  const r = await status("donoR1", id, "cancelado", "x".repeat(121));
+  const r = await status(DONO_UID, id, "cancelado", "x".repeat(121));
   assert.equal(r.codigo, 400);
   assert.equal(pedidoDoc(id).status, "novo");
 });
 
-test("sem login, sessão inválida, dono de outro restaurante e membro inativo: negados", async () => {
+test("sem login, sessão inválida, conta que não é do restaurante: negados", async () => {
   const id = await novoPedido();
   assert.equal((await status(undefined, id, "preparando")).codigo, 401);
   assert.equal((await status("invalido", id, "preparando")).codigo, 401);
-  assert.equal((await status("donoR2", id, "preparando")).codigo, 403);
+  assert.equal((await status("outroUsuario", id, "preparando")).codigo, 403);
   assert.equal((await status("desconhecido", id, "preparando")).codigo, 403);
-  banco.gravar(`${R}/membros/donoR1`, { ativo: false });
-  assert.equal((await status("donoR1", id, "preparando")).codigo, 403);
   assert.equal(pedidoDoc(id).status, "novo");
 });
 
 test("restaurante desativado: o dono não muda status; o Mestre muda", async () => {
   const id = await novoPedido();
   banco.gravar(R, { nome: "Lanchonete Teste", ativo: false, aberto: true, horarioAbertura: "00:00", horarioFechamento: "00:00", taxaEntregaCentavos: 500 });
-  assert.equal((await status("donoR1", id, "preparando")).codigo, 403);
+  assert.equal((await status(DONO_UID, id, "preparando")).codigo, 403);
   assert.equal((await status(MASTER_UID, id, "preparando")).codigo, 200);
 });
 
 test("status inexistente, pedido inexistente e método errado", async () => {
   const id = await novoPedido();
-  assert.equal((await status("donoR1", id, "voando")).codigo, 400);
-  assert.equal((await status("donoR1", "z".repeat(32), "preparando")).codigo, 404);
+  assert.equal((await status(DONO_UID, id, "voando")).codigo, 400);
+  assert.equal((await status(DONO_UID, "z".repeat(32), "preparando")).codigo, 404);
   assert.equal((await chamar(atualizarStatus, { metodo: "GET" })).codigo, 405);
 });
 
@@ -195,9 +191,9 @@ test("pedido antigo (sem resumoContado) muda de status sem criar nem mexer no re
     numero: 7, status: "preparando", totalCentavos: 2000, subtotalCentavos: 1500, taxaEntregaCentavos: 500,
     itens: [], pagamento: { forma: "dinheiro" }
   }); // sem acompanhamento e sem resumoContado
-  const r = await status("donoR1", "b".repeat(24), "saiu_para_entrega");
+  const r = await status(DONO_UID, "b".repeat(24), "saiu_para_entrega");
   assert.equal(r.codigo, 200);
-  assert.equal((await status("donoR1", "b".repeat(24), "entregue")).codigo, 200);
+  assert.equal((await status(DONO_UID, "b".repeat(24), "entregue")).codigo, 200);
   assert.equal(banco.ler(`${R}/pedidos/${"b".repeat(24)}`).status, "entregue");
   assert.equal(banco.ler(`${R}/acompanhamento/${"b".repeat(24)}`), undefined);
   assert.equal(banco.caminhos().some((c) => c.includes("/resumos/")), false);
@@ -323,7 +319,7 @@ test("cancelar pelo restaurante devolve o uso do cupom, e o cupom volta a valer"
   semearCupom({ limiteUsos: 1 });
   const a = await comCupom(1);
   assert.equal(usos(), 1);
-  assert.equal((await status("donoR1", a.corpo.pedidoId, "cancelado", "Sem ingrediente")).codigo, 200);
+  assert.equal((await status(DONO_UID, a.corpo.pedidoId, "cancelado", "Sem ingrediente")).codigo, 200);
   assert.equal(usos(), 0);
   assert.equal((await comCupom(2)).codigo, 201); // o uso devolvido está livre de novo
   assert.equal(usos(), 1);
@@ -343,8 +339,8 @@ test("cancelar duas vezes não devolve o uso duas vezes", async () => {
   const a = await comCupom(1);
   await comCupom(2);
   assert.equal(usos(), 2);
-  await status("donoR1", a.corpo.pedidoId, "cancelado");
-  const de_novo = await status("donoR1", a.corpo.pedidoId, "cancelado");
+  await status(DONO_UID, a.corpo.pedidoId, "cancelado");
+  const de_novo = await status(DONO_UID, a.corpo.pedidoId, "cancelado");
   assert.equal(de_novo.corpo.jaEstava, true);
   assert.equal(usos(), 1);
 });
@@ -394,7 +390,7 @@ test("resumo diário registra desconto e uso do cupom só quando entrega; cancel
   const entregue = await comCupom(1);
   const cancelado = await comCupom(2);
   await ate(entregue.corpo.pedidoId, "preparando", "saiu_para_entrega", "entregue");
-  await status("donoR1", cancelado.corpo.pedidoId, "cancelado");
+  await status(DONO_UID, cancelado.corpo.pedidoId, "cancelado");
   const r = resumo();
   assert.equal(r.entregues, 1);
   assert.equal(r.cancelados, 1);
