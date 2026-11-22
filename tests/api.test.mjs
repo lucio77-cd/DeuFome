@@ -443,6 +443,19 @@ test("validar-cupom: depois de 20 tentativas em 10 minutos o mesmo IP é bloquea
   assert.equal(outro.codigo, 409);
 });
 
+test("validar-cupom: conferir um cupom que vale não gasta o limite de chutes (mexer na quantidade do carrinho)", async () => {
+  semearCupom();
+  const corpo = { restauranteId: "r1", codigo: "promo10", itens: [{ produtoId: "p1", quantidade: 1 }] };
+  for (let i = 0; i < 30; i++) {
+    const r = await chamar(validarCupom, { corpo, ip: "7.7.7.7" });
+    assert.equal(r.codigo, 200, `conferência ${i + 1}: ${JSON.stringify(r.corpo)}`);
+  }
+  // os chutes errados continuam contando: 20 passam, o 21º é barrado
+  const chute = { ...corpo, codigo: "chute" };
+  for (let i = 0; i < 20; i++) assert.equal((await chamar(validarCupom, { corpo: chute, ip: "7.7.7.7" })).codigo, 409);
+  assert.equal((await chamar(validarCupom, { corpo: chute, ip: "7.7.7.7" })).codigo, 429);
+});
+
 // ---------- Login Google obrigatório, dados de análise e "Meus pedidos" ----------
 const pedirComo = (token, n, extra = {}) =>
   chamar(criarPedido, { corpo: corpoPedido(chaveDe(n), extra), ip: `10.9.${n}.1`, token });

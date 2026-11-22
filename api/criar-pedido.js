@@ -14,7 +14,7 @@
 const { FieldValue } = require("firebase-admin/firestore");
 const {
   ErroPedido, iniciarFirebase, hash, idPublicoDoPedido, emSegundoPlano, clienteDaRequisicao,
-  ipDoCliente, origemDe, texto, lerCorpo, moeda, enviarAviso
+  ipDoCliente, origemDe, texto, lerCorpo, moeda, enviarAviso, expiraEm
 } = require("./_comum");
 const { gravarResumo } = require("./_status");
 const { diaSP, FAIXAS_ETARIAS, COMO_CONHECEU } = require("./_status-regras");
@@ -353,9 +353,9 @@ async function criarPedido(db, corpo, ip, clienteUid) {
     // ----- Gravações (só depois de todas as leituras) -----
     const numero = (contadorSnap.exists ? Number(contadorSnap.data().ultimo) || 0 : 0) + 1;
     t.set(contadorRef, { ultimo: numero });
-    t.set(limiteTelRef, { janelaInicio: janelaTel.janelaInicio, contagem: janelaTel.contagem, atualizadoEm: FieldValue.serverTimestamp() });
-    t.set(limiteIpRef, { janelaInicio: janelaIp.janelaInicio, contagem: janelaIp.contagem, atualizadoEm: FieldValue.serverTimestamp() });
-    t.set(limiteContaRef, { janelaInicio: janelaConta.janelaInicio, contagem: janelaConta.contagem, atualizadoEm: FieldValue.serverTimestamp() });
+    t.set(limiteTelRef, { janelaInicio: janelaTel.janelaInicio, contagem: janelaTel.contagem, atualizadoEm: FieldValue.serverTimestamp(), expiraEm: expiraEm() });
+    t.set(limiteIpRef, { janelaInicio: janelaIp.janelaInicio, contagem: janelaIp.contagem, atualizadoEm: FieldValue.serverTimestamp(), expiraEm: expiraEm() });
+    t.set(limiteContaRef, { janelaInicio: janelaConta.janelaInicio, contagem: janelaConta.contagem, atualizadoEm: FieldValue.serverTimestamp(), expiraEm: expiraEm() });
     // Soma o uso do cupom na MESMA transação (cancelar o pedido devolve o uso: veja _status.js)
     if (cupomRef) t.update(cupomRef, { usos: FieldValue.increment(1) });
     // Gasta os pontos agora (se o pedido for cancelado, eles voltam) e conta a indicação como pendente

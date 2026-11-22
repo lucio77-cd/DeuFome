@@ -17,6 +17,38 @@ let restaurante = null;      // dados do restaurante (com id) para taxa e horár
 let totalAtual = 0;          // total mostrado na tela (confirmado pelo servidor ao enviar)
 let pedidoIdPendente = null; // mesmo código em reenvios após falha de rede (evita pedido duplicado)
 let impressaoPendente = ""; // "foto" dos dados enviados com esse código: se mudarem, o reenvio é um pedido novo
+
+// A chave de reenvio também fica guardada neste aparelho por 30 minutos: se a resposta do servidor se perder e o
+// cliente recarregar a página, o reenvio usa a MESMA chave e o servidor devolve o pedido já criado (sem duplicar).
+const CHAVE_PENDENTE = "deufome-pedido-pendente";
+const VALIDADE_PENDENTE_MS = 30 * 60 * 1000;
+
+function esquecerPedido() {
+  pedidoIdPendente = null;
+  impressaoPendente = "";
+  try { localStorage.removeItem(CHAVE_PENDENTE); } catch (erro) { /* sem armazenamento */ }
+}
+
+function guardarPedidoPendente() {
+  try {
+    localStorage.setItem(CHAVE_PENDENTE, JSON.stringify({ chave: pedidoIdPendente, impressao: impressaoPendente, quando: Date.now() }));
+  } catch (erro) { /* sem armazenamento: vale só até recarregar */ }
+}
+
+function restaurarPedidoPendente() {
+  try {
+    const salvo = JSON.parse(localStorage.getItem(CHAVE_PENDENTE) || "null");
+    if (salvo && /^[A-Za-z0-9]{20,40}$/.test(String(salvo.chave)) && typeof salvo.impressao === "string"
+      && Date.now() - Number(salvo.quando) < VALIDADE_PENDENTE_MS) {
+      pedidoIdPendente = salvo.chave;
+      impressaoPendente = salvo.impressao;
+      return;
+    }
+    localStorage.removeItem(CHAVE_PENDENTE);
+  } catch (erro) { /* dado corrompido: ignora */ }
+}
+restaurarPedidoPendente();
+// Quando o carrinho, o cupom ou os pontos mudam, a "impressão" dos dados muda e enviar() gera uma chave nova sozinho.
 // Cupom aplicado: { codigo, subtotalCentavos (do carrinho quando foi conferido), descontoCentavos, taxaCentavos }.
 // O desconto vem do SERVIDOR (/api/validar-cupom) e é conferido de novo ao enviar o pedido.
 let cupom = null;
@@ -188,7 +220,6 @@ async function conferirCupom(codigoDigitado) {
   if (!resposta.ok) {
     const tinha = cupom !== null;
     cupom = null;
-    pedidoIdPendente = null;
     desenhar();
     mensagemCupom(`${tinha ? "Cupom removido: " : ""}${dados.erro || "Não foi possível conferir o cupom."}`, "erro");
     if (dados.codigo === "produto_indisponivel") atualizarDoServidor();
@@ -198,7 +229,6 @@ async function conferirCupom(codigoDigitado) {
     codigo: dados.codigo, subtotalCentavos: subtotalNoEnvio,
     descontoCentavos: Number(dados.descontoCentavos) || 0, taxaCentavos: Number(dados.taxaCentavos) || 0
   };
-  pedidoIdPendente = null; // total mudou: é um pedido novo
   $("#cupomCodigo").value = dados.codigo;
   desenhar();
   mensagemCupom(`Cupom ${dados.codigo} aplicado.`, "sucesso");
@@ -212,7 +242,6 @@ $("#aplicarCupom").addEventListener("click", () => {
   if (cupom) {
     cupom = null;
     versaoCupom++;
-    pedidoIdPendente = null;
     $("#cupomCodigo").value = "";
     mensagemCupom("");
     return desenhar();
@@ -238,7 +267,6 @@ async function carregarPontos() {
 }
 $("#usarPontos").addEventListener("change", (e) => {
   usarPontos = e.target.checked;
-  pedidoIdPendente = null; // total mudou: é um pedido novo
   desenhar();
 });
 
@@ -246,7 +274,6 @@ $("#usarPontos").addEventListener("change", (e) => {
 $("#listaItens").addEventListener("click", (evento) => {
   const botao = evento.target.closest("button[data-acao]");
   if (!botao) return;
-  pedidoIdPendente = null; // carrinho mudou: é um pedido novo
   const id = botao.dataset.id;
   if (botao.dataset.acao === "mais") alterarQuantidade(id, 1);
   else if (botao.dataset.acao === "menos") alterarQuantidade(id, -1);
@@ -344,6 +371,7 @@ async function enviar() {
   if (!pedidoIdPendente || impressao !== impressaoPendente) {
     pedidoIdPendente = novoPedidoId();
     impressaoPendente = impressao;
+    guardarPedidoPendente();
   }
 
   let token;
@@ -383,7 +411,7 @@ async function enviar() {
 
   if (!resposta.ok) {
     if (resposta.status >= 500) return erroNoFormulario(dados.erro || "O servidor não conseguiu registrar o pedido. Tente de novo em instantes.");
-    pedidoIdPendente = null; // o servidor recusou: nada foi criado
+    esquecerPedido(); // o servidor recusou: nada foi criado
     if (dados.codigo === "login_necessario") {
       sairDaConta().catch(() => {}); // sessão inválida: volta para a tela de entrar com o Google
       return mostrarAviso(dados.erro || "Entre com o Google para enviar o pedido.", "erro");
@@ -420,6 +448,7 @@ async function enviar() {
     bairro: consentimento ? $("#bairro").value.trim() : "", faixaEtaria: consentimento ? $("#faixaEtaria").value : "",
     comoConheceu: consentimento ? $("#comoConheceu").value : ""
   });
+  esquecerPedido();
   limparCarrinho();
   location.assign(`/pedido?r=${encodeURIComponent(carrinho.restauranteId)}&p=${encodeURIComponent(dados.pedidoId)}`);
 }

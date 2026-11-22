@@ -122,7 +122,11 @@ function ipDoCliente(req) {
 }
 
 // https://dominio do site (para o link da notificação). Retorna "" se o host for estranho.
+// Se a variável SITE_URL (ex.: https://deufome.vercel.app) existir na Vercel, ela vale sempre: o link do aviso
+// não depende de cabeçalho enviado por quem faz a requisição.
 function origemDe(req) {
+  const fixa = String(process.env.SITE_URL || "").trim().replace(/\/+$/, "");
+  if (/^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(fixa)) return fixa;
   const h = req.headers || {};
   const host = String(h["x-forwarded-host"] || h.host || "").split(",")[0].trim();
   return /^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(host) ? `https://${host}` : "";
@@ -162,7 +166,7 @@ async function enviarAviso(db, restauranteId, titulo, mensagem, origem) {
     const docs = snap.docs.filter((d) => typeof d.data().token === "string" && d.data().token);
     if (!docs.length) return;
     const webpush = {
-      notification: { title: titulo, body: mensagem, tag: "deufome-pedido", renotify: true, requireInteraction: true, icon: "/icone.svg" }
+      notification: { title: titulo, body: mensagem, tag: "deufome-pedido", renotify: true, requireInteraction: true, icon: "/icones/icone-192.png" }
     };
     if (origem) webpush.fcmOptions = { link: `${origem}/painel/pedidos` };
     const resposta = await getMessaging().sendEachForMulticast({ tokens: docs.map((d) => d.data().token), webpush });
@@ -197,12 +201,29 @@ async function limitarPorJanela(db, chave, maximo, janelaMs, mensagem) {
         if (contagem > maximo) throw new ErroPedido(429, mensagem);
       }
     }
-    t.set(ref, { janelaInicio: inicio, contagem, atualizadoEm: FieldValue.serverTimestamp() });
+    t.set(ref, { janelaInicio: inicio, contagem, atualizadoEm: FieldValue.serverTimestamp(), expiraEm: expiraEm() });
   });
 }
 
+// Só CONFERE (sem contar) se a chave já estourou o limite na janela atual. Estourou -> erro 429.
+// Usado quando só as tentativas que FALHAM devem contar (ex.: chutes de cupom).
+async function janelaEsgotada(db, chave, maximo, janelaMs, mensagem) {
+  const snap = await db.collection("_limites").doc(chave).get();
+  if (!snap.exists) return;
+  const atual = snap.data();
+  if (Date.now() - Number(atual.janelaInicio) < janelaMs && Number(atual.contagem) >= maximo) {
+    throw new ErroPedido(429, mensagem);
+  }
+}
+
+// Data em que o controle de abuso pode ser apagado (1 dia). Ative a política de TTL do Firestore no campo "expiraEm"
+// da coleção _limites (veja o README) para o banco limpar esses documentos sozinho.
+function expiraEm() {
+  return new Date(Date.now() + 24 * 60 * 60 * 1000);
+}
+
 module.exports = {
-  ErroPedido, iniciarFirebase, hash, idPublicoDoPedido, emSegundoPlano, limitarPorJanela,
+  ErroPedido, iniciarFirebase, hash, idPublicoDoPedido, emSegundoPlano, limitarPorJanela, janelaEsgotada, expiraEm,
   MASTER_UID, DONO_UID, usuarioDaRequisicao, clienteDaRequisicao, exigirGestor,
   ipDoCliente, origemDe, texto, lerCorpo, moeda, enviarAviso
 };

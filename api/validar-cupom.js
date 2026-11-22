@@ -7,19 +7,30 @@
 // Resposta 200: { ok, codigo, tipo, valor, subtotalCentavos, descontoCentavos, taxaCentavos, totalCentavos }
 // Erros: 400 (dados), 409 { codigo: "cupom_invalido" | "produto_indisponivel" }, 429 (muitas tentativas)
 
-const { ErroPedido, iniciarFirebase, hash, limitarPorJanela, ipDoCliente, lerCorpo } = require("./_comum");
+const { ErroPedido, iniciarFirebase, hash, limitarPorJanela, janelaEsgotada, ipDoCliente, lerCorpo } = require("./_comum");
 const { normalizarCodigo, avaliarCupom } = require("./_cupom");
 
 const ID_RE = /^[A-Za-z0-9]{1,64}$/;
 const JANELA_MS = 10 * 60 * 1000;
-const MAX_CONFERENCIAS_IP = 20; // por IP, a cada 10 minutos: impede adivinhar códigos
+const MAX_CONFERENCIAS_IP = 20; // por IP, a cada 10 minutos: só as tentativas que FALHAM contam (impede adivinhar códigos)
+const MAX_CONSULTAS_IP = 300;   // por IP, a cada 10 minutos: teto geral (inclui as que dão certo, ex.: mexer na quantidade do carrinho)
 const MAX_POR_ITEM = 20;
 
 async function validar(db, corpo, ip) {
   const restauranteId = String(corpo.restauranteId || "");
   if (!ID_RE.test(restauranteId)) throw new ErroPedido(400, "Restaurante inválido.");
+
+  // Conferir um cupom que vale NÃO gasta o limite de chutes: o cliente refaz esta conferência a cada + ou − no carrinho.
+  const chaveChutes = "cup_" + hash(ip);
+  const msgChutes = "Muitas tentativas de cupom. Aguarde alguns minutos e tente de novo.";
+  await janelaEsgotada(db, chaveChutes, MAX_CONFERENCIAS_IP, JANELA_MS, msgChutes);
+  const registrarFalha = () => limitarPorJanela(db, chaveChutes, MAX_CONFERENCIAS_IP, JANELA_MS, msgChutes);
+
   const codigo = normalizarCodigo(corpo.codigo);
-  if (!codigo) throw new ErroPedido(409, "Cupom inválido.", { codigo: "cupom_invalido" });
+  if (!codigo) {
+    await registrarFalha();
+    throw new ErroPedido(409, "Cupom inválido.", { codigo: "cupom_invalido" });
+  }
 
   if (!Array.isArray(corpo.itens) || corpo.itens.length < 1 || corpo.itens.length > 40) {
     throw new ErroPedido(400, "O carrinho está vazio ou grande demais.");
@@ -34,8 +45,8 @@ async function validar(db, corpo, ip) {
     quantidades.set(produtoId, (quantidades.get(produtoId) || 0) + quantidade);
   }
 
-  await limitarPorJanela(db, "cup_" + hash(ip), MAX_CONFERENCIAS_IP, JANELA_MS,
-    "Muitas tentativas de cupom. Aguarde alguns minutos e tente de novo.");
+  await limitarPorJanela(db, "cupt_" + hash(ip), MAX_CONSULTAS_IP, JANELA_MS,
+    "Muitas consultas de cupom. Aguarde alguns minutos e tente de novo.");
 
   const restRef = db.collection("restaurantes").doc(restauranteId);
   const produtoRefs = [...quantidades.keys()].map((id) => restRef.collection("produtos").doc(id));
@@ -63,7 +74,10 @@ async function validar(db, corpo, ip) {
 
   const taxa = Number.isInteger(rest.taxaEntregaCentavos) ? rest.taxaEntregaCentavos : 0;
   const av = avaliarCupom(cupomSnap.exists ? cupomSnap.data() : null, { subtotalCentavos: subtotal, taxaCentavos: taxa, agora: Date.now() });
-  if (!av.ok) throw new ErroPedido(409, av.motivo, { codigo: "cupom_invalido" });
+  if (!av.ok) {
+    await registrarFalha(); // cupom inexistente, vencido, esgotado ou abaixo do mínimo: conta como tentativa
+    throw new ErroPedido(409, av.motivo, { codigo: "cupom_invalido" });
+  }
 
   return {
     codigo, tipo: av.cupom.tipo, valor: av.cupom.valor,
