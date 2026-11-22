@@ -17,7 +17,7 @@ export const configPreenchida = true;
 // UID da conta Mestre. Só serve para mostrar/esconder telas: quem protege os dados é o
 // firestore.rules (mantenha o mesmo UID lá, na função isMaster()).
 export const MASTER_UID = "KZhENlWEtPNO5w2t6pgh8NTE0wW2";
-// ID do restaurante único (o projeto agora atende um restaurante só). Cole aqui o ID que aparece em /admin.
+// ID do restaurante único (o projeto agora atende um restaurante só). Cole aqui o ID do documento do restaurante (Firebase Console > Firestore > restaurantes).
 // Vazio = a home usa o único restaurante ativo que encontrar (funciona igual, só faz uma leitura a mais).
 export const RESTAURANTE_ID = "";
 // UID da conta do dono do restaurante (mesmo UID de isDono() em firestore.rules). Só serve para mostrar/esconder telas.

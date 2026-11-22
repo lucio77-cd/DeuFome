@@ -4,6 +4,7 @@
 const CHAVE_CARRINHO = "deufome-carrinho";
 const CHAVE_CLIENTE = "deufome-cliente";
 export const MAX_POR_ITEM = 20;
+export const MAX_UNIDADES = 60; // mesmo limite de api/criar-pedido.js: o servidor recusa pedido com mais unidades
 
 function carrinhoVazio() {
   return { restauranteId: "", restauranteNome: "", itens: [] };
@@ -45,6 +46,7 @@ export function adicionar(restaurante, produto) {
   if (carrinho.restauranteId !== restaurante.id) {
     carrinho = { restauranteId: restaurante.id, restauranteNome: restaurante.nome, itens: [] };
   }
+  if (carrinho.itens.reduce((soma, i) => soma + i.quantidade, 0) >= MAX_UNIDADES) return carrinho; // cheio: nada é adicionado
   const existente = carrinho.itens.find((i) => i.produtoId === produto.id);
   if (existente) {
     existente.quantidade = Math.min(existente.quantidade + 1, MAX_POR_ITEM);
@@ -60,6 +62,7 @@ export function alterarQuantidade(produtoId, delta) {
   const carrinho = lerCarrinho();
   const item = carrinho.itens.find((i) => i.produtoId === produtoId);
   if (!item) return carrinho;
+  if (delta > 0 && carrinho.itens.reduce((soma, i) => soma + i.quantidade, 0) >= MAX_UNIDADES) return carrinho;
   item.quantidade = Math.min(item.quantidade + delta, MAX_POR_ITEM);
   carrinho.itens = carrinho.itens.filter((i) => i.quantidade > 0);
   if (!carrinho.itens.length) {

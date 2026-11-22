@@ -9,7 +9,7 @@ Marque cada item no celular. Só começa a semana real quando as partes 1 a 4 es
 - [ ] **Depois** do deploy verde: copie o `firestore.rules` do GitHub (branch `main`) para Firebase Console → Firestore Database → **Regras** → **Publicar**.
 - [ ] Firebase Authentication → Settings → **Authorized domains** tem o endereço do site (o da Vercel e, se tiver, o domínio próprio).
 - [ ] Firebase Authentication → Sign-in method → **Google** está **ativado** (sem isso o cliente não consegue entrar nem pedir).
-- [ ] O Mestre criou o restaurante piloto, o login do dono (Authentication) e o vínculo (README, passo a passo do Mestre).
+- [ ] O restaurante piloto existe no Firestore (`ativo: true`) e o login do dono (Authentication) tem o mesmo UID de `DONO_UID` (`js/firebase-config.js`, `api/_comum.js` e `firestore.rules`). Use para o dono um e-mail que ele controla de verdade: o "Esqueci minha senha" do painel envia o link para esse endereço.
 - [ ] Cardápio real cadastrado: categorias, todos os produtos, preços, **taxa de entrega** e **horário**.
 - [ ] Restaurante aberto e dentro do horário.
 

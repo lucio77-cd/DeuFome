@@ -135,7 +135,11 @@ Preço até R$ 10.000,00, taxa de entrega até R$ 1.000,00, horários no formato
 ## Segurança e limites desta versão
 
 - O UID Mestre está fixado nas regras e em `js/firebase-config.js`; no cliente ele só mostra/esconde telas.
-- O vínculo de usuário a restaurante só pode ser criado pelo Mestre. O UID ainda é copiado à mão do Console: um UID inexistente passa pelas regras.
+- As contas gestoras são só duas, fixadas por UID (Mestre e dono). Os UIDs ficam em `firestore.rules`, `api/_comum.js` e `js/firebase-config.js`: se trocar um, troque os três. Use para o dono um e-mail que ele controla (o "Esqueci minha senha" do painel envia o link para ele).
+- Variável opcional na Vercel: `SITE_URL` (ex.: `https://seu-site.vercel.app`). Quando existe, o link dos avisos push usa sempre ela, sem depender de cabeçalhos da requisição.
+- Controle de abuso: os documentos de `_limites` têm o campo `expiraEm`. No Firebase Console > Firestore > TTL, crie uma política para a coleção `_limites` no campo `expiraEm` e o banco apaga esses documentos sozinho.
+- Os códigos de acompanhamento e de indicação são derivados (HMAC) da `private_key` da conta de serviço. Se você trocar essa chave, os códigos de indicação novos mudam; pedidos já criados continuam funcionando.
+- Cupom: só as conferências que falham contam no limite de 20 por IP a cada 10 minutos; conferir um cupom válido (ao mudar a quantidade no carrinho) não gasta esse limite.
 - O Mestre e o restaurante compartilham a mesma sessão do navegador.
 - O documento público do restaurante inclui o campo `criadoPor` (UID do Mestre, que já aparece no código do site). Não coloque dados privados nele.
 - **Pedido:** quem tem o link do pedido vê só o acompanhamento (itens, valores, status e primeiro nome), nunca telefone nem endereço. O código tem 32 caracteres, gerado pelo servidor e impossível de adivinhar, mas não compartilhe o link publicamente. Pedidos criados antes dessa versão mantêm o código antigo (de 24 caracteres) e continuam funcionando.
@@ -166,4 +170,4 @@ Preço até R$ 10.000,00, taxa de entrega até R$ 1.000,00, horários no formato
 - `js/cliente-auth.js`, `meus-pedidos.html`, `js/meus-pedidos.js`, `privacidade.html` — login Google do cliente, histórico e aviso de privacidade.
 - `vercel.json` — Cabeçalhos de segurança (CSP sem script inline), URLs limpas e região das funções (`gru1`, São Paulo).
 
-> As páginas públicas usam caminhos absolutos (`/js/...`, `/css/...`), que funcionam com `cleanUrls` e sem barra final. Os painéis `admin/` e `painel/` carregam os scripts com `../js/...`, e os links para `/painel/pedidos` são absolutos pelo mesmo motivo.
+> As páginas públicas usam caminhos absolutos (`/js/...`, `/css/...`), que funcionam com `cleanUrls` e sem barra final. O painel `painel/` carrega os scripts com `../js/...`, e os links para `/painel/pedidos` são absolutos pelo mesmo motivo.

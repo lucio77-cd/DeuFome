@@ -184,7 +184,8 @@ function renderizar() {
 function atualizarDicaHorario() {
   const abre = $("#abertura").value;
   const fecha = $("#fechamento").value;
-  $("#dicaHorario").textContent = abre && fecha && fecha < abre ? `Fecha às ${fecha} do dia seguinte.` : "";
+  $("#dicaHorario").textContent = abre && fecha && abre === fecha ? "Abertura igual ao fechamento: aberto 24 horas."
+    : abre && fecha && fecha < abre ? `Fecha às ${fecha} do dia seguinte.` : "";
 }
 $("#abertura").addEventListener("input", atualizarDicaHorario);
 $("#fechamento").addEventListener("input", atualizarDicaHorario);
@@ -201,7 +202,6 @@ $("#configForm").addEventListener("submit", (evento) => {
     if (nome.length < 2 || nome.length > 80) throw new Error("O nome precisa ter de 2 a 80 caracteres.");
     if (taxa === null || taxa > TAXA_MAXIMA) throw new Error("Taxa de entrega inválida (de R$ 0,00 a R$ 1.000,00).");
     if (!abertura || !fechamento) throw new Error("Informe o horário de abertura e de fechamento.");
-    if (abertura === fechamento) throw new Error("Abertura e fechamento não podem ser iguais.");
 
     await updateDoc(doc(db, "restaurantes", id), {
       nome,

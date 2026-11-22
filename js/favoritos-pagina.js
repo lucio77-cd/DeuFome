@@ -2,7 +2,7 @@
 import { db } from "./firebase-config.js";
 import { $, criar, formatarMoeda, mensagemErroFirebase, toast } from "./utils.js";
 import { statusRestaurante } from "./cliente.js";
-import { adicionar, carrinhoDeOutroRestaurante, lerCarrinho } from "./carrinho.js";
+import { adicionar, carrinhoDeOutroRestaurante, lerCarrinho, totalDeItens, MAX_POR_ITEM, MAX_UNIDADES } from "./carrinho.js";
 import { lerFavoritos, alternarFavorito } from "./favoritos.js";
 import { restauranteUnico } from "./restaurante-unico.js";
 import { collection, doc, getDoc, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -53,6 +53,12 @@ conteudo.addEventListener("click", (evento) => {
   if (carrinhoDeOutroRestaurante(contexto.id)) {
     const outro = lerCarrinho().restauranteNome || "outro restaurante";
     if (!confirm(`Seu carrinho tem itens de "${outro}". Esvaziar e começar um carrinho em "${contexto.nome}"?`)) return;
+  }
+  const atual = lerCarrinho();
+  const linha = atual.restauranteId === contexto.id ? atual.itens.find((i) => i.produtoId === botao.dataset.produto) : null;
+  if (atual.restauranteId === contexto.id && (totalDeItens(atual) >= MAX_UNIDADES || (linha && linha.quantidade >= MAX_POR_ITEM))) {
+    toast(`Limite do pedido: até ${MAX_POR_ITEM} unidades por item e ${MAX_UNIDADES} no total.`, "aviso", 3000);
+    return;
   }
   adicionar({ id: contexto.id, nome: contexto.nome }, { ...produto, id: botao.dataset.produto });
   toast(`${produto.nome} adicionado.`, "sucesso", 1500);
