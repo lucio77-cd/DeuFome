@@ -31,7 +31,21 @@
       <a class="btn btn-secundario btn-bloco" style="margin-top:10px" href="/painel/dashboard">📊 Resultados</a>
     </section>
 
-    <section id="semVinculo" class="card mensagem aviso oculto">Esta conta não é a do restaurante. Entre com a conta do dono.</section>
+    <section id="semVinculo" class="card mensagem aviso oculto">Esta conta não é a do restaurante. Entre com a conta do dono.<br><span class="texto-pequeno">Código desta conta: <code id="uidConta"></code></span></section>
+
+    <section id="cadastroRestaurante" class="card oculto">
+      <h2>Cadastrar o restaurante</h2>
+      <p class="texto-suave">Ainda não há restaurante no sistema. Preencha uma vez; depois o dono ajusta tudo em Configurações.</p>
+      <form id="cadastroForm">
+        <div class="campo"><label for="cadNome">Nome do restaurante</label><input id="cadNome" maxlength="80" required></div>
+        <div class="grade-dois">
+          <div class="campo"><label for="cadTaxa">Taxa de entrega (R$)</label><input id="cadTaxa" inputmode="decimal" placeholder="0,00" required></div>
+          <div class="campo"><label for="cadAbertura">Abre às</label><input id="cadAbertura" type="time" value="09:00" required></div>
+          <div class="campo"><label for="cadFechamento">Fecha às</label><input id="cadFechamento" type="time" value="22:00" required></div>
+        </div>
+        <button class="btn btn-bloco" type="submit">Cadastrar restaurante</button>
+      </form>
+    </section>
     <section id="erroCarga" class="card mensagem erro oculto">Não foi possível carregar os dados. <button id="tentarDeNovo" class="btn btn-secundario btn-pequeno" type="button">Tentar de novo</button></section>
 
     <div id="conteudo" class="oculto">

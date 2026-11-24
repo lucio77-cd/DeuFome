@@ -2,7 +2,7 @@
 // Dados isolados em restaurantes/{restauranteId}. Quem protege os dados é o firestore.rules;
 // aqui ficam as validações de tela e o cuidado para nunca misturar dados de dois restaurantes.
 
-import { auth, db } from "./firebase-config.js";
+import { auth, db, MASTER_UID } from "./firebase-config.js";
 import { restauranteUnico, contaGestora } from "./restaurante-unico.js";
 import { $, criar, botaoDe, executar, mensagemErroFirebase, paraCentavos, centavosParaTexto, formatarMoeda, toast } from "./utils.js";
 import { removerAparelho } from "./notificacoes.js";
@@ -51,6 +51,7 @@ function limparTela() {
   restauranteId = "";
   limparDados();
   $("#semVinculo").classList.add("oculto");
+  $("#cadastroRestaurante").classList.add("oculto");
   $("#erroCarga").classList.add("oculto");
   mostrarConteudo(false);
 }
@@ -106,10 +107,20 @@ async function carregarVinculos(user, minha) {
   try {
     if (!contaGestora(user)) {
       $("#tituloRestaurante").textContent = "Conta ainda não vinculada";
+      $("#uidConta").textContent = user.uid;
       $("#semVinculo").classList.remove("oculto");
       return;
     }
-    const id = await restauranteUnico();
+    let id;
+    try {
+      id = await restauranteUnico();
+    } catch (erro) {
+      if (erro.codigo === "sem_restaurante" && user.uid === MASTER_UID) {
+        if (minha === carga) $("#cadastroRestaurante").classList.remove("oculto");
+        return;
+      }
+      throw erro;
+    }
     if (minha !== carga) return;
     restauranteId = id;
     await carregarPainel(minha);
@@ -119,6 +130,30 @@ async function carregarVinculos(user, minha) {
     $("#erroCarga").classList.remove("oculto");
   }
 }
+
+// Mestre: cria o documento do restaurante (as regras só deixam o Mestre criar)
+$("#cadastroForm").addEventListener("submit", (evento) => {
+  evento.preventDefault();
+  const user = auth.currentUser;
+  if (!user || user.uid !== MASTER_UID) return;
+  executar(botaoDe(evento), async () => {
+    const nome = $("#cadNome").value.trim();
+    const taxa = paraCentavos($("#cadTaxa").value || "0");
+    if (nome.length < 2) { toast("Informe o nome do restaurante.", "erro"); return; }
+    if (!Number.isInteger(taxa) || taxa < 0 || taxa > TAXA_MAXIMA) { toast("Taxa de entrega inválida (de R$ 0,00 a R$ 1.000,00).", "erro"); return; }
+    try {
+      await setDoc(doc(collection(db, "restaurantes")), {
+        nome, taxaEntregaCentavos: taxa,
+        horarioAbertura: $("#cadAbertura").value, horarioFechamento: $("#cadFechamento").value,
+        aberto: false, ativo: true, criadoPor: user.uid, criadoEm: serverTimestamp(), atualizadoEm: serverTimestamp()
+      });
+      toast("Restaurante cadastrado!");
+      $("#cadastroRestaurante").classList.add("oculto");
+      const minha = ++carga;
+      await carregarVinculos(user, minha);
+    } catch (erro) { toast(mensagemErroFirebase(erro), "erro"); }
+  });
+});
 
 $("#tentarDeNovo").addEventListener("click", () => {
   if (!auth.currentUser) return;

@@ -16,7 +16,11 @@ export async function restauranteUnico() {
   if (RESTAURANTE_ID) return RESTAURANTE_ID;
   if (achado) return achado;
   const snapshot = await getDocs(query(collection(db, "restaurantes"), where("ativo", "==", true), limit(2)));
-  if (snapshot.empty) throw new Error("Nenhum restaurante ativo encontrado.");
+  if (snapshot.empty) {
+    const erro = new Error("Nenhum restaurante ativo encontrado.");
+    erro.codigo = "sem_restaurante";
+    throw erro;
+  }
   if (snapshot.size > 1) {
     throw new Error("Há mais de um restaurante ativo. Preencha RESTAURANTE_ID em js/firebase-config.js.");
   }

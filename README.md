@@ -171,3 +171,8 @@ Preço até R$ 10.000,00, taxa de entrega até R$ 1.000,00, horários no formato
 - `vercel.json` — Cabeçalhos de segurança (CSP sem script inline), URLs limpas e região das funções (`gru1`, São Paulo).
 
 > As páginas públicas usam caminhos absolutos (`/js/...`, `/css/...`), que funcionam com `cleanUrls` e sem barra final. O painel `painel/` carrega os scripts com `../js/...`, e os links para `/painel/pedidos` são absolutos pelo mesmo motivo.
+
+## Primeiro restaurante (sem Console)
+
+Entre em `/painel` com a conta do Mestre (`MASTER_UID`). Se ainda não existir restaurante, aparece o formulário **Cadastrar o restaurante** (nome, taxa, horário). Contas que não são do Mestre nem do dono veem o próprio código (UID) na tela, para colocar em `js/firebase-config.js`, `api/_comum.js` e `firestore.rules`.
+O Firestore (criar o banco), a publicação das regras e os provedores de login continuam sendo passos únicos no Firebase Console.
