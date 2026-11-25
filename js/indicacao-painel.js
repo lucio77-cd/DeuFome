@@ -77,7 +77,7 @@ onAuthStateChanged(auth, async (user) => {
   $("#conteudo").classList.add("oculto");
   restauranteId = "";
   if (!user) return;
-  if (!contaGestora(user)) { $("#semVinculo").classList.remove("oculto"); return; }
+  if (!(await contaGestora(user))) { $("#semVinculo").classList.remove("oculto"); return; }
   try {
     const id = await restauranteUnico();
     if (minha !== carga) return;

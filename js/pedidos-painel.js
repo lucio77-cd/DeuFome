@@ -328,7 +328,7 @@ onAuthStateChanged(auth, async (user) => {
   $("#avisosArea").classList.add("oculto");
   $("#historicoArea").classList.add("oculto");
   if (!user) return;
-  if (!contaGestora(user)) {
+  if (!(await contaGestora(user))) {
     $("#semVinculo").classList.remove("oculto");
     return;
   }

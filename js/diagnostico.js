@@ -1,8 +1,9 @@
 // Deu Fome — página de diagnóstico: confere configuração, regras e isolamento entre contas.
-// Rode sem login, depois com a conta Mestre e depois com a conta de um restaurante.
+// Rode sem login, depois com a conta do dono e depois com uma conta comum.
 
-import { configPreenchida, firebaseConfig, auth, db, FIREBASE_VERSION, MASTER_UID } from "./firebase-config.js";
-import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { configPreenchida, firebaseConfig, auth, db, FIREBASE_VERSION } from "./firebase-config.js";
+import { contaGestora } from "./restaurante-unico.js";
+import { GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { collection, doc, getDocs, setDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { $, criar, toast, mensagemErroFirebase } from "./utils.js";
 
@@ -54,30 +55,28 @@ async function rodarTestes() {
   if (!usuario) {
     await exigirNegado("Sem login: gravar", gravarDiagnostico, "Gravação anônima negada, como esperado.");
     await exigirNegado("Sem login: listar restaurantes", listarRestaurantes, "Lista de restaurantes negada.");
-    if (minha === rodada) mostrar("Contas autorizadas", "aviso", "Entre abaixo com a conta Mestre e depois com a de um restaurante para testar o resto.");
+    if (minha === rodada) mostrar("Contas autorizadas", "aviso", "Entre abaixo com a conta do dono e depois com uma conta comum para testar o resto.");
     return;
   }
 
-  if (usuario.uid === MASTER_UID) {
-    await exigirPermitido("Mestre: gravar diagnóstico", async () => {
+  if (await contaGestora(usuario)) {
+    await exigirPermitido("Dono: gravar diagnóstico", async () => {
       await gravarDiagnostico();
       await deleteDoc(doc(db, "_diagnostico", "teste"));
     }, "Gravou e removeu o documento temporário.");
-    await exigirPermitido("Mestre: listar restaurantes", listarRestaurantes, "Lista de restaurantes permitida.");
+    await exigirPermitido("Dono: listar restaurantes", listarRestaurantes, "Lista de restaurantes permitida.");
     return;
   }
 
-  // Conta de restaurante (ou qualquer conta comum): não pode sair do próprio restaurante
-  mostrar("Conta conectada", "ok", "Não é a conta Mestre: testando o isolamento.");
-  await exigirNegado("Restaurante: gravar diagnóstico", gravarDiagnostico, "Só o Mestre grava aqui.");
-  await exigirNegado("Restaurante: listar todos os restaurantes", listarRestaurantes, "Só o Mestre lista a plataforma.");
+  // Conta comum (cliente): não pode gravar nem listar a plataforma
+  mostrar("Conta conectada", "ok", "Não é a conta do dono: testando o isolamento.");
+  await exigirNegado("Conta comum: gravar diagnóstico", gravarDiagnostico, "Só o dono grava aqui.");
+  await exigirNegado("Conta comum: listar todos os restaurantes", listarRestaurantes, "Só o dono lista a plataforma.");
 }
 
 $("#btnEntrar").addEventListener("click", async () => {
-  if (!$("#email").value.trim() || !$("#senha").value) return toast("Informe e-mail e senha.", "aviso");
   try {
-    await signInWithEmailAndPassword(auth, $("#email").value.trim(), $("#senha").value);
-    $("#senha").value = "";
+    await signInWithPopup(auth, new GoogleAuthProvider());
     toast("Login realizado.", "sucesso");
   } catch (erro) {
     toast(mensagemErroFirebase(erro), "erro");

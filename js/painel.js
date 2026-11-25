@@ -2,11 +2,11 @@
 // Dados isolados em restaurantes/{restauranteId}. Quem protege os dados é o firestore.rules;
 // aqui ficam as validações de tela e o cuidado para nunca misturar dados de dois restaurantes.
 
-import { auth, db, MASTER_UID } from "./firebase-config.js";
+import { auth, db } from "./firebase-config.js";
 import { restauranteUnico, contaGestora } from "./restaurante-unico.js";
-import { $, criar, botaoDe, executar, mensagemErroFirebase, paraCentavos, centavosParaTexto, formatarMoeda, toast } from "./utils.js";
+import { $, criar, botaoDe, executar, mensagemErroFirebase, paraCentavos, centavosParaTexto, formatarMoeda, toast, chamarApi } from "./utils.js";
 import { removerAparelho } from "./notificacoes.js";
-import { signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // Mesmos tetos do firestore.rules (em centavos)
@@ -57,26 +57,15 @@ function limparTela() {
 }
 
 // ---------- Login ----------
-$("#esqueciSenha").addEventListener("click", (evento) => {
-  const email = $("#email").value.trim();
-  const msg = $("#loginErro");
-  if (!email) { msg.textContent = "Digite seu e-mail acima e toque em \"Esqueci minha senha\"."; return; }
+$("#entrarGoogle").addEventListener("click", (evento) => {
+  $("#loginErro").textContent = "";
   executar(evento.currentTarget, async () => {
     try {
-      await sendPasswordResetEmail(auth, email);
-      msg.textContent = "Se esse e-mail tiver conta, enviamos um link para criar uma nova senha.";
-    } catch (erro) { msg.textContent = mensagemErroFirebase(erro); }
-  });
-});
-
-$("#loginForm").addEventListener("submit", (evento) => {
-  evento.preventDefault();
-  $("#loginErro").textContent = "";
-  executar(botaoDe(evento), async () => {
-    try {
-      await signInWithEmailAndPassword(auth, $("#email").value.trim(), $("#senha").value);
-      $("#senha").value = "";
+      const provedor = new GoogleAuthProvider();
+      provedor.setCustomParameters({ prompt: "select_account" });
+      await signInWithPopup(auth, provedor);
     } catch (erro) {
+      if (erro && (erro.code === "auth/popup-closed-by-user" || erro.code === "auth/cancelled-popup-request")) return;
       $("#loginErro").textContent = mensagemErroFirebase(erro);
     }
   });
@@ -105,21 +94,23 @@ onAuthStateChanged(auth, async (user) => {
 async function carregarVinculos(user, minha) {
   $("#erroCarga").classList.add("oculto");
   try {
-    if (!contaGestora(user)) {
-      $("#tituloRestaurante").textContent = "Conta ainda não vinculada";
-      $("#uidConta").textContent = user.uid;
-      $("#semVinculo").classList.remove("oculto");
-      return;
-    }
     let id;
     try {
       id = await restauranteUnico();
     } catch (erro) {
-      if (erro.codigo === "sem_restaurante" && user.uid === MASTER_UID) {
+      // Primeiro acesso: ainda não há restaurante. Quem entra com o Google pode cadastrar (o servidor só aceita uma vez).
+      if (erro.codigo === "sem_restaurante") {
         if (minha === carga) $("#cadastroRestaurante").classList.remove("oculto");
         return;
       }
       throw erro;
+    }
+    if (minha !== carga) return;
+    if (!(await contaGestora(user))) {
+      if (minha !== carga) return;
+      $("#tituloRestaurante").textContent = "Conta não é a do dono";
+      $("#semVinculo").classList.remove("oculto");
+      return;
     }
     if (minha !== carga) return;
     restauranteId = id;
@@ -131,27 +122,31 @@ async function carregarVinculos(user, minha) {
   }
 }
 
-// Mestre: cria o documento do restaurante (as regras só deixam o Mestre criar)
+// Primeiro acesso: o servidor cria o restaurante e grava esta conta como a do dono (só funciona uma vez)
 $("#cadastroForm").addEventListener("submit", (evento) => {
   evento.preventDefault();
   const user = auth.currentUser;
-  if (!user || user.uid !== MASTER_UID) return;
+  if (!user) return;
+  const aviso = $("#cadastroAviso");
+  aviso.classList.add("oculto");
   executar(botaoDe(evento), async () => {
     const nome = $("#cadNome").value.trim();
     const taxa = paraCentavos($("#cadTaxa").value || "0");
     if (nome.length < 2) { toast("Informe o nome do restaurante.", "erro"); return; }
     if (!Number.isInteger(taxa) || taxa < 0 || taxa > TAXA_MAXIMA) { toast("Taxa de entrega inválida (de R$ 0,00 a R$ 1.000,00).", "erro"); return; }
     try {
-      await setDoc(doc(collection(db, "restaurantes")), {
-        nome, taxaEntregaCentavos: taxa,
-        horarioAbertura: $("#cadAbertura").value, horarioFechamento: $("#cadFechamento").value,
-        aberto: false, ativo: true, criadoPor: user.uid, criadoEm: serverTimestamp(), atualizadoEm: serverTimestamp()
-      });
-      toast("Restaurante cadastrado!");
+      const resposta = await chamarApi("/api/instalar", {
+        nome, taxaEntregaCentavos: taxa, horarioAbertura: $("#cadAbertura").value, horarioFechamento: $("#cadFechamento").value
+      }, await user.getIdToken());
+      toast(resposta.regrasPublicadas ? "Restaurante cadastrado!" : "Restaurante cadastrado. Falta publicar as regras (veja o aviso).");
       $("#cadastroRestaurante").classList.add("oculto");
       const minha = ++carga;
       await carregarVinculos(user, minha);
-    } catch (erro) { toast(mensagemErroFirebase(erro), "erro"); }
+      if (!resposta.regrasPublicadas) toast("Publique o firestore.rules no Firebase (Firestore → Regras), senão o site não carrega os dados.", "aviso", 9000);
+    } catch (erro) {
+      aviso.textContent = erro.message;
+      aviso.classList.remove("oculto");
+    }
   });
 });
 

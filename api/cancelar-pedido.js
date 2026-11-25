@@ -5,7 +5,7 @@
 //   depois disso        -> recusa
 
 const { FieldValue } = require("firebase-admin/firestore");
-const { ErroPedido, iniciarFirebase, lerCorpo, origemDe, enviarAviso, emSegundoPlano } = require("./_comum");
+const { ErroPedido, iniciarFirebase, hash, limitarPorJanela, ipDoCliente, lerCorpo, origemDe, enviarAviso, emSegundoPlano } = require("./_comum");
 const { gravarResumo, devolverUsoDoCupom } = require("./_status");
 const { prepararEfeitosDePontos } = require("./_indicacao");
 
@@ -63,6 +63,7 @@ module.exports = async function handler(req, res) {
   try {
     const db = iniciarFirebase();
     const corpo = lerCorpo(req);
+    await limitarPorJanela(db, "canc_" + hash(ipDoCliente(req)), 30, 10 * 60 * 1000, "Muitas tentativas. Aguarde alguns minutos e tente de novo.");
     const resultado = await cancelar(db, corpo);
     if (resultado.resultado === "cancelado") {
       await emSegundoPlano(enviarAviso(db, String(corpo.restauranteId), `Pedido #${resultado.numero} cancelado`,

@@ -28,7 +28,7 @@ O período de testes roda nos planos gratuitos. Esta lista diz o que o código *
 - [ ] **Monitoramento de erros** nas funções (Vercel → Logs; no Pro há mais retenção).
 - [ ] **Proteção contra pedido falso (captcha):** hoje qualquer pessoa pode mandar pedido com telefone inventado. A solução é uma caixinha "não sou robô" gratuita, como o **Cloudflare Turnstile**: você cria uma conta grátis no Cloudflare e ele gera duas chaves (uma pública, no site; outra secreta, só na Vercel). Fazer **antes** de divulgar o link publicamente ou de entrar o restaurante 2.
 - [ ] **Termos de uso e política de privacidade** (LGPD): o app guarda nome, telefone e endereço dos clientes. Definir por quanto tempo guarda e apagar depois.
-- [ ] **Restaurante 2:** o Mestre cadastra direto no Firebase Console (não existe mais a tela `/admin`) e o projeto volta a ter seletor de restaurante; rodar o checklist de segurança de novo com duas contas.
+- [ ] **Restaurante 2:** cadastre direto no Firebase Console (não existe mais a tela `/admin`) e o projeto volta a ter seletor de restaurante; rodar o checklist de segurança de novo com duas contas.
 - [ ] **Pagamento online (Pix, cartão):** hoje é tudo na entrega. É uma etapa nova, com provedor de pagamento.
 
 ## Fora do plano, mas combinar

@@ -20,10 +20,11 @@ rules_version = '2';
 //   restaurantes/{id}/resumos/{AAAA-MM-DD} resumo diário somado pelo servidor (dashboard); o restaurante só lê
 //   restaurantes/{id}/dispositivos/{token} aparelhos do restaurante para push (o servidor lê; o painel grava)
 //   restaurantes/{id}/contadores/...       número sequencial dos pedidos (só o servidor; negado aqui)
+//   config/gestor                         quem gerencia o restaurante ({ uid }): gravado só pelo servidor no primeiro acesso (/api/instalar)
 //   clientes/{uid}/pedidos/{id}            "Meus pedidos" do cliente logado com o Google (só o servidor grava; só o dono lê)
 //   _limites/...                           controle de abuso do servidor (negado aqui)
 //
-// Pedido completo: só o restaurante/Mestre lê (get e list). O cliente acompanha pelo documento
+// Pedido completo: só o gestor lê (get e list). O cliente acompanha pelo documento
 // "acompanhamento" (ID aleatório; sem listagem). NINGUÉM grava pedido, acompanhamento nem resumo pelo
 // navegador: criar, mudar status e cancelar passam pelas funções /api (conta de serviço).
 
@@ -35,8 +36,12 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isMaster() {
-      return signedIn() && request.auth.uid == 'KZhENlWEtPNO5w2t6pgh8NTE0wW2';
+    // Quem gerencia o restaurante (único). O UID fica em config/gestor, gravado pelo servidor no primeiro acesso
+    // (/api/instalar): não há UID escrito no código. Só o próprio gestor consegue ler esse documento.
+    function isGestor() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/config/gestor)
+        && get(/databases/$(database)/documents/config/gestor).data.uid == request.auth.uid;
     }
 
     // Restaurante existe e está ativo (usado na leitura pública do cardápio)
@@ -44,15 +49,8 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/restaurantes/$(restauranteId)).data.ativo == true;
     }
 
-    // Conta do dono (única) com o restaurante ativo. ATENÇÃO: mesmo UID de DONO_UID em api/_comum.js.
-    function isDono(restauranteId) {
-      return signedIn()
-        && request.auth.uid == 'VnchvHyeG2WeD1kikVKKsOEzx4V2'
-        && restauranteAtivo(restauranteId);
-    }
-
     function canManageRestaurant(restauranteId) {
-      return isMaster() || isDono(restauranteId);
+      return isGestor();
     }
 
     // "HH:MM" de 00:00 a 23:59 (a virada da meia-noite é permitida: abre 18:00, fecha 02:00)
@@ -143,16 +141,16 @@ service cloud.firestore {
 
     // ---------- Restaurantes ----------
     match /restaurantes/{restauranteId} {
-      // Público lê só restaurante ativo; Mestre e o dono leem sempre (o Mestre vê os desativados)
-      allow read: if resource.data.ativo == true || isMaster() || isDono(restauranteId);
-      allow create: if isMaster();
-      // Dono só altera os campos de configuração, validados; o Mestre altera tudo (inclusive "ativo")
-      allow update: if isMaster()
-        || (isDono(restauranteId)
-          && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['nome', 'taxaEntregaCentavos', 'horarioAbertura', 'horarioFechamento', 'aberto', 'atualizadoEm'])
-          && validRestaurantData(request.resource.data)
-          && request.resource.data.atualizadoEm == request.time);
+      // Público lê só restaurante ativo; o gestor lê sempre
+      allow read: if resource.data.ativo == true || isGestor();
+      // O restaurante é criado só pelo servidor, no primeiro acesso (/api/instalar), que já valida os dados
+      allow create: if false;
+      // O gestor só altera os campos de configuração, validados ("ativo" não muda pelo navegador)
+      allow update: if isGestor()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['nome', 'taxaEntregaCentavos', 'horarioAbertura', 'horarioFechamento', 'aberto', 'atualizadoEm'])
+        && validRestaurantData(request.resource.data)
+        && request.resource.data.atualizadoEm == request.time;
       // Restaurante nunca é apagado pelo app: desative em vez de excluir (apagar só pelo Console)
       allow delete: if false;
 
@@ -180,11 +178,11 @@ service cloud.firestore {
           && validProductFields(restauranteId, request.resource.data)
           && request.resource.data.criadoEm == resource.data.criadoEm;
         // Produto não é apagado pelo painel (fica "arquivado": ativo = false), para o histórico de pedidos
-        allow delete: if isMaster();
+        allow delete: if false;
       }
 
       match /ingredientes/{ingredienteId} {
-        // Custos são PRIVADOS: só o restaurante (e o Mestre) lê ou grava. O cliente nunca vê.
+        // Custos são PRIVADOS: só o gestor lê ou grava. O cliente nunca vê.
         allow read: if canManageRestaurant(restauranteId);
         allow create: if canManageRestaurant(restauranteId)
           && validIngredienteFields(request.resource.data)
@@ -230,7 +228,7 @@ service cloud.firestore {
       }
 
       match /pedidos/{pedidoId} {
-        // Pedido completo tem nome, telefone e endereço: só o restaurante (e o Mestre) lê, um a um ou em lista.
+        // Pedido completo tem nome, telefone e endereço: só o gestor lê, um a um ou em lista.
         // O cliente NÃO lê aqui: ele usa o documento "acompanhamento".
         allow get, list: if canManageRestaurant(restauranteId);
         // O navegador NUNCA grava pedido: criar é /api/criar-pedido, mudar status é /api/atualizar-status
@@ -271,9 +269,16 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // ---------- Diagnóstico (teste de escrita do Mestre) ----------
+    // ---------- Quem gerencia o restaurante ----------
+    // Só o próprio gestor lê (para o painel saber que a conta dele vale); ninguém grava pelo navegador.
+    match /config/gestor {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
+    // ---------- Diagnóstico (teste de escrita do gestor) ----------
     match /_diagnostico/{id} {
-      allow read, write: if isMaster();
+      allow read, write: if isGestor();
     }
 
     // ---------- Todo o resto negado (inclui contadores e _limites, usados só pelo servidor) ----------

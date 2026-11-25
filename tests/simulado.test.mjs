@@ -7,13 +7,13 @@ import { createRequire } from "node:module";
 import { totalizar } from "../js/dashboard-calculo.js";
 
 const require = createRequire(import.meta.url);
-const { banco, chamar } = require("./_firebase-falso.cjs");
+const { banco, chamar, DONO_UID } = require("./_firebase-falso.cjs");
 const criarPedido = require("../api/criar-pedido.js");
 const atualizarStatus = require("../api/atualizar-status.js");
 const cancelarPedido = require("../api/cancelar-pedido.js");
 const validarCupom = require("../api/validar-cupom.js");
 const { diaSP } = require("../api/_status-regras.js");
-const { DONO_UID } = require("../api/_comum.js");
+
 
 const R = "restaurantes/r1";
 const chave = (n) => String(n).padStart(24, "b");

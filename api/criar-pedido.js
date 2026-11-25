@@ -29,8 +29,7 @@ const JANELA_MS = 10 * 60 * 1000;     // janela dos limites contra abuso
 const MAX_PEDIDOS_TELEFONE = 5;       // por telefone, a cada 10 minutos
 const MAX_PEDIDOS_IP = 12;            // por IP, a cada 10 minutos (vários clientes podem dividir o mesmo Wi-Fi)
 const MAX_PEDIDOS_CONTA = 5;          // por conta Google, a cada 10 minutos
-const JANELA_PENDENTES_MS = 30 * 60 * 1000;
-const MAX_NOVOS_PENDENTES = 15;       // pedidos "novos" sem resposta nos últimos 30 minutos
+const MAX_NOVOS_POR_CONTA = 2;        // pedidos "novos" (sem resposta do restaurante) ao mesmo tempo, por conta Google
 const MAX_POR_ITEM = 20;
 const MAX_UNIDADES = 60;
 const LIMITE_TOTAL_CENTAVOS = 2000000; // R$ 20.000,00
@@ -229,13 +228,12 @@ async function criarPedido(db, corpo, ip, clienteUid) {
     const janelaConta = contarJanela(limiteContaSnap, agora, MAX_PEDIDOS_CONTA,
       "Muitos pedidos desta conta em pouco tempo. Aguarde alguns minutos e tente de novo.");
 
-    // Muitos pedidos "novos" sem resposta nos últimos 30 min: o restaurante não está dando conta
-    // (ou alguém está inundando o painel). Só olha pedidos recentes, então testes antigos não travam nada.
-    const recentes = await t.get(restRef.collection("pedidos")
-      .where("criadoEm", ">=", new Date(agora - JANELA_PENDENTES_MS)).limit(60));
-    const pendentes = recentes.docs.filter((d) => d.data().status === "novo").length;
-    if (pendentes >= MAX_NOVOS_PENDENTES) {
-      throw new ErroPedido(429, "O restaurante está com muitos pedidos aguardando confirmação. Tente de novo em alguns minutos.", {
+    // Cada conta pode ter poucos pedidos "novos" ao mesmo tempo: quem cria contas só para entupir o painel não
+    // consegue travar os outros clientes (o freio é por conta, não geral).
+    const abertos = await t.get(db.collection("restaurantes").doc(restauranteId).collection("pedidos")
+      .where("clienteUid", "==", clienteUid).where("status", "==", "novo").limit(MAX_NOVOS_POR_CONTA));
+    if (abertos.docs.length >= MAX_NOVOS_POR_CONTA) {
+      throw new ErroPedido(429, "Você já tem pedidos aguardando confirmação do restaurante. Espere a resposta antes de pedir de novo.", {
         codigo: "muitos_pendentes"
       });
     }

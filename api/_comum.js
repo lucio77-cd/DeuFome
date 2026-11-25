@@ -20,6 +20,7 @@ class ErroPedido extends Error {
 // Chave secreta usada para gerar "hashes" (telefone e IP). Vem da própria conta de serviço,
 // então não precisa de variável nova na Vercel.
 let segredo = "";
+let credencialAtual = null;
 
 function iniciarFirebase() {
   if (segredo && getApps().length) return getFirestore();
@@ -34,8 +35,17 @@ function iniciarFirebase() {
     throw new ErroPedido(500, "Servidor sem configuração: a variável FIREBASE_SERVICE_ACCOUNT está ausente ou inválida.");
   }
   segredo = credencial.private_key;
-  if (!getApps().length) initializeApp({ credential: cert(credencial) });
+  credencialAtual = cert(credencial);
+  if (!getApps().length) initializeApp({ credential: credencialAtual });
   return getFirestore();
+}
+
+// Token de acesso do Google (conta de serviço) para chamar APIs REST do projeto, como criar o banco no primeiro acesso.
+async function tokenDeAcesso() {
+  if (!credencialAtual || typeof credencialAtual.getAccessToken !== "function") {
+    throw new ErroPedido(500, "Servidor sem configuração.");
+  }
+  return (await credencialAtual.getAccessToken()).access_token;
 }
 
 // HMAC com a chave secreta: quem copiar o banco não consegue descobrir o telefone/IP por força bruta
@@ -67,10 +77,7 @@ async function emSegundoPlano(tarefa) {
 }
 
 // ---------- Quem está chamando (painel do restaurante) ----------
-// ATENÇÃO: mesmo UID do isMaster() em firestore.rules. Se mudar um, mude o outro.
-const MASTER_UID = "KZhENlWEtPNO5w2t6pgh8NTE0wW2";
-// UID da conta do dono do restaurante (único). ATENÇÃO: mesmo UID de isDono() em firestore.rules.
-const DONO_UID = "VnchvHyeG2WeD1kikVKKsOEzx4V2";
+// O gestor (único) é o UID gravado em config/gestor no primeiro acesso (api/instalar.js). Nada fixo no código.
 
 // Confere o login (token do Firebase Auth enviado em "Authorization: Bearer ...") e devolve o UID.
 async function usuarioDaRequisicao(req) {
@@ -103,11 +110,13 @@ async function clienteDaRequisicao(req) {
   return { uid: token.uid };
 }
 
-// Só o Mestre ou o dono; o dono só com o restaurante ATIVO (mesma regra de canManageRestaurant() em firestore.rules).
+// Só o gestor do restaurante (UID gravado em config/gestor) e só em restaurante que existe.
 async function exigirGestor(db, uid, restauranteId) {
-  if (uid === MASTER_UID) return;
-  const rest = await db.collection("restaurantes").doc(restauranteId).get();
-  if (uid !== DONO_UID || !rest.exists || rest.data().ativo !== true) {
+  const [gestor, rest] = await Promise.all([
+    db.collection("config").doc("gestor").get(),
+    db.collection("restaurantes").doc(restauranteId).get()
+  ]);
+  if (!gestor.exists || gestor.data().uid !== uid || !rest.exists) {
     throw new ErroPedido(403, "Esta conta não tem permissão neste restaurante.");
   }
 }
@@ -223,7 +232,7 @@ function expiraEm() {
 }
 
 module.exports = {
-  ErroPedido, iniciarFirebase, hash, idPublicoDoPedido, emSegundoPlano, limitarPorJanela, janelaEsgotada, expiraEm,
-  MASTER_UID, DONO_UID, usuarioDaRequisicao, clienteDaRequisicao, exigirGestor,
+  ErroPedido, iniciarFirebase, tokenDeAcesso, hash, idPublicoDoPedido, emSegundoPlano, limitarPorJanela, janelaEsgotada, expiraEm,
+  usuarioDaRequisicao, clienteDaRequisicao, exigirGestor,
   ipDoCliente, origemDe, texto, lerCorpo, moeda, enviarAviso
 };

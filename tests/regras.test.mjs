@@ -9,8 +9,8 @@ import { readFileSync } from "node:fs";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
 import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } from "firebase/firestore";
 
-const MESTRE = "KZhENlWEtPNO5w2t6pgh8NTE0wW2";
-const DONO_A = "VnchvHyeG2WeD1kikVKKsOEzx4V2";   // conta do dono (isDono() em firestore.rules)
+const MESTRE = "contaComumQualquer0000000001"; // antigo Mestre: agora é só uma conta comum, sem acesso
+const DONO_A = "donoDoRestaurante00000000001";   // conta do dono (gravada em config/gestor)
 const DONO_B = "contaComumQualquer0000000002";   // qualquer outra conta: sem acesso ao painel
 const REST_A = "restA";
 const REST_B = "restB";
@@ -30,6 +30,7 @@ beforeEach(async () => {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
+    await setDoc(doc(db, "config", "gestor"), { uid: DONO_A });
     for (const id of [REST_A, REST_B]) {
       await setDoc(doc(db, "restaurantes", id), { nome: id, ativo: true, aberto: true });
       await setDoc(doc(db, "restaurantes", id, "pedidos", PEDIDO), {
@@ -61,7 +62,7 @@ test("pedido completo (dados pessoais) é privado", async () => {
   await assertFails(getDocs(collection(anonimo(), "restaurantes", REST_A, "pedidos")));
   await assertSucceeds(getDoc(pedidoRef(como(DONO_A))));
   await assertSucceeds(getDocs(collection(como(DONO_A), "restaurantes", REST_A, "pedidos")));
-  await assertSucceeds(getDoc(pedidoRef(como(MESTRE))));
+  await assertFails(getDoc(pedidoRef(como(MESTRE))));
 });
 
 test("acompanhamento: qualquer um lê um, ninguém lista nem cria", async () => {
@@ -93,7 +94,7 @@ test("resumos diários: o restaurante só lê; ninguém grava; outro restaurante
   });
   const resumo = (db, r = REST_A) => doc(db, "restaurantes", r, "resumos", "2026-11-17");
   await assertSucceeds(getDoc(resumo(como(DONO_A))));
-  await assertSucceeds(getDoc(resumo(como(MESTRE))));
+  await assertFails(getDoc(resumo(como(MESTRE))));
   await assertSucceeds(getDocs(collection(como(DONO_A), "restaurantes", REST_A, "resumos")));
   await assertFails(getDoc(resumo(como(DONO_B))));
   await assertFails(getDoc(resumo(anonimo())));
@@ -264,7 +265,7 @@ test("indicação: só o restaurante lê e grava a configuração (validada); po
   });
   const ref = (db, r = REST_A) => doc(db, "restaurantes", r, "config", "indicacao");
   await assertSucceeds(setDoc(ref(como(DONO_A)), cfg()));
-  await assertSucceeds(setDoc(ref(como(MESTRE)), cfg({ ativa: false })));
+  await assertFails(setDoc(ref(como(MESTRE)), cfg({ ativa: false })));
   await assertSucceeds(getDoc(ref(como(DONO_A))));
   await assertFails(getDoc(ref(anonimo())));
   await assertFails(getDoc(ref(como(DONO_B))));            // conta comum
@@ -285,4 +286,23 @@ test("indicação: só o restaurante lê e grava a configuração (validada); po
     await assertFails(getDoc(doc(quem, "codigosIndicacao", "0123456789")));
     await assertFails(setDoc(doc(quem, "codigosIndicacao", "0123456789"), { uid: DONO_B }));
   }
+});
+
+test("quem gerencia: só o dono em config/gestor; ninguém grava gestor nem cria restaurante pelo navegador", async () => {
+  const gestor = (db) => doc(db, "config", "gestor");
+  await assertSucceeds(getDoc(gestor(como(DONO_A))));
+  await assertFails(getDoc(gestor(como(DONO_B))));
+  await assertFails(getDoc(gestor(anonimo())));
+  await assertFails(setDoc(gestor(como(DONO_B)), { uid: DONO_B }));
+  await assertFails(setDoc(gestor(como(DONO_A)), { uid: DONO_B }));
+  await assertFails(setDoc(doc(como(DONO_A), "restaurantes", "novo"), { nome: "Outro", ativo: true, aberto: true }));
+  await assertFails(setDoc(doc(como(DONO_B), "restaurantes", "novo"), { nome: "Outro", ativo: true, aberto: true }));
+});
+
+test("o dono muda só a configuração do restaurante (não o campo ativo)", async () => {
+  const ref = doc(como(DONO_A), "restaurantes", REST_A);
+  const ok = { nome: "Novo nome", taxaEntregaCentavos: 500, horarioAbertura: "10:00", horarioFechamento: "22:00", aberto: true, atualizadoEm: serverTimestamp() };
+  await assertSucceeds(updateDoc(ref, ok));
+  await assertFails(updateDoc(ref, { ...ok, ativo: false }));
+  await assertFails(updateDoc(doc(como(DONO_B), "restaurantes", REST_A), ok));
 });

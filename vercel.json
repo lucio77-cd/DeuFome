@@ -39,5 +39,10 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/instalar.js": {
+      "includeFiles": "firestore.rules"
+    }
+  }
 }

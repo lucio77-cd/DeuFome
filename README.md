@@ -5,10 +5,10 @@ Plataforma beta de pedidos para restaurantes de Treze Tílias (SC), construída 
 ## Etapa 1 — Painéis e cardápio
 
 - Navegação do cliente: barra fixa embaixo (Início, Carrinho, Pedidos). Restaurante e administração **não têm link nas telas do cliente**: entre direto por `/painel`.
-- O projeto atende **um restaurante só**. Gestores: o Mestre e a conta do dono, identificados pelo UID (`MASTER_UID`, `DONO_UID` em `js/firebase-config.js` e `api/_comum.js`; `isMaster()` e `isDono()` em `firestore.rules` — mantenha os mesmos UIDs nos três lugares). Não há mais `/admin`: o restaurante é criado/ativado/desativado direto no Console do Firebase.
+- O projeto atende **um restaurante só**. O gestor é a conta Google que faz o **primeiro acesso** em `/painel`: o servidor (`api/instalar.js`) grava o UID dela em `config/gestor` e é isso que as regras (`isGestor()`) e as funções `/api` consultam. Não há UID escrito no código nem tela `/admin`.
 - Área do restaurante (`/painel`): configura nome, taxa, horário e se está aceitando pedidos.
 - Cardápio: categorias e produtos. Produto não é apagado: é **arquivado** (e pode ser restaurado), para não perder o histórico dos pedidos. Também dá para **pausar** um produto (indisponível) com um toque.
-- Só o Mestre e o dono acessam os painéis. A home leva direto ao cardápio do restaurante (`RESTAURANTE_ID` em `js/firebase-config.js`; vazio = usa o único restaurante ativo).
+- Só o dono (gestor) acessa os painéis. A home leva direto ao cardápio do restaurante (`RESTAURANTE_ID` em `js/firebase-config.js`; vazio = usa o único restaurante ativo).
 - Valores monetários armazenados em centavos (inteiros). O campo de preço aceita `12,50`, `12.50` e `1.250,50`.
 
 ## Etapa 2 — Praça e cardápio público (sem login)
@@ -16,7 +16,7 @@ Plataforma beta de pedidos para restaurantes de Treze Tílias (SC), construída 
 - Praça (`/`): lista os restaurantes ativos, com selo **Aberto agora / Fechado**, taxa de entrega e horário. Abertos aparecem primeiro.
 - Cardápio (`/restaurante?r=ID`): categorias em ordem, produtos com preço e descrição. Produto pausado aparece como **Indisponível**; produto arquivado e categoria inativa não aparecem.
 - "Aberto agora" exige o botão **Aceitando pedidos** ligado no painel **e** o horário atual (Brasília) dentro do funcionamento. Aceita a virada da meia-noite (abre 18:00, fecha 02:00). Abertura igual ao fechamento significa 24 horas.
-- Restaurantes cadastrados antes da Etapa 1 que não tenham o campo `ativo` não aparecem na praça (o Mestre pode desativar e reativar para gravar o campo).
+- Restaurantes cadastrados antes da Etapa 1 que não tenham o campo `ativo` não aparecem na praça (desative e reative pelo Console para gravar o campo).
 
 ## Etapa 3 — Carrinho e pedidos
 
@@ -73,22 +73,22 @@ Ainda não inclui: pagamento online e captcha contra pedidos falsos (veja `PLANO
 - **Meus pedidos** (`/meus-pedidos`): lê o índice privado `clientes/{uid}/pedidos/{id}`, gravado só pelo servidor ao criar o pedido (sem telefone nem endereço).
 - **Dados para análise, sempre opcionais e só com consentimento marcado no carrinho:** bairro, faixa etária (só maiores de 18) e como conheceu o restaurante. O servidor ignora tudo se `consentimento` não for `true`. Dia da semana, horário e combinações de produtos são calculados dos próprios pedidos.
 - Os números entram no **resumo diário** quando o pedido é **entregue** e aparecem em `/painel/dashboard` (dias da semana, combinações, perfil). O restaurante vê contagens somadas, não a ficha de cada cliente.
-- **Limites:** além de telefone e IP, agora também por conta Google (5 pedidos a cada 10 minutos).
+- **Limites:** além de telefone e IP, por conta Google (5 pedidos a cada 10 minutos e no máximo 2 pedidos "novos" aguardando resposta do restaurante ao mesmo tempo).
 - `privacidade.html`: aviso de privacidade (texto inicial do beta; revisar antes de abrir ao público).
 - Pagamento continua **na entrega** (dinheiro, cartão na maquininha, Pix). Pagamento online é uma etapa futura.
 
-## Configuração necessária
+## Configuração necessária (uma vez, pelo celular)
 
-1. Em Authentication → Sign-in method, ative **E-mail/senha** (donos de restaurante) e **Google** (clientes: sem isso ninguém consegue enviar pedido). Ao ativar o Google, escolha o e-mail de suporte do projeto.
-2. Em Authentication → Users, crie a conta do responsável por cada restaurante. Copie o UID e cole no painel Mestre.
-3. **Publique o conteúdo de `firestore.rules`** (`firebase deploy --only firestore:rules`, usando o `firebase.json` do projeto, ou colando em Firestore Database → Regras). Sempre que o código mudar, publique as regras junto. **Ordem importante:** primeiro o deploy do código (Vercel), depois as regras. As regras atuais negam a mudança de status direto pelo navegador; se forem publicadas antes do código novo, o painel antigo para de mudar status.
-4. Confira se o UID Mestre em `js/firebase-config.js` (`MASTER_UID`) e em `firestore.rules` (função `isMaster()`) corresponde à conta principal.
-5. **Chave do servidor (Etapa 3):** no Firebase Console → Configurações do projeto → Contas de serviço → **Gerar nova chave privada** (baixa um JSON). Na Vercel → Settings → Environment Variables, crie `FIREBASE_SERVICE_ACCOUNT` e cole o conteúdo inteiro do JSON. Depois faça um novo deploy. **Essa chave dá acesso total ao banco: nunca coloque no GitHub nem em mensagens.** Se o pedido falhar com "Servidor sem configuração", a variável está ausente ou inválida.
-6. Faça deploy na Vercel e teste antes de divulgar. O `package.json` instala o `firebase-admin` para a função.
+1. Firebase → Authentication → Sign-in method: ative o **Google** (clientes **e** dono entram por ele). Em Settings → **Authorized domains**, confira o endereço do site.
+2. Firebase → Configurações do projeto → Contas de serviço → **Gerar nova chave privada**. Na Vercel → Settings → Environment Variables, crie `FIREBASE_SERVICE_ACCOUNT` (conteúdo inteiro do JSON) e `SITE_URL` (ex.: `https://deufome.vercel.app`). Faça um novo deploy. **A chave dá acesso total ao banco: nunca coloque no GitHub nem em mensagens.**
+3. Abra `/painel`, toque em **Entrar com o Google** e preencha **Cadastrar o restaurante**. O sistema cria o restaurante, grava a sua conta como a do dono, tenta **criar o banco Firestore** (se ainda não existir) e **publicar o `firestore.rules`**. Se o Google não permitir algum desses dois, o aviso na tela diz o que fazer no Console (Firestore Database → Criar banco de dados, modo produção; depois Regras → colar o `firestore.rules` → Publicar).
+4. Cadastre categorias e produtos no painel e ligue "Aceitando pedidos agora".
+
+> Cuidado: quem fizer o primeiro acesso vira o dono. Faça-o logo depois do deploy. Depois disso `/api/instalar` responde 409 e a tela de cadastro some.
 
 ## Como testar (sem terminal)
 
-1. Abra `/diagnostico` **sem login**: os três testes de bloqueio devem dar OK. Depois entre com a conta Mestre e com a de um restaurante.
+1. Abra `/diagnostico` **sem login**: os três testes de bloqueio devem dar OK. Depois entre com a conta do dono e com uma conta Google comum.
 2. **Praça pública:** abra `/` em aba anônima. Deve listar os restaurantes ativos.
 3. **Pedido:** com o restaurante aberto (botão "Aceitando pedidos" ligado e dentro do horário), adicione produtos, vá em `/carrinho`, preencha e envie. Você deve cair em `/pedido?...` com o status "Pedido recebido".
 4. **Painel:** em outra aba, entre no `/painel/pedidos` com a conta do restaurante. O pedido aparece sozinho. Avance o status e veja a página do cliente mudar.
@@ -110,17 +110,16 @@ Ainda não inclui: pagamento online e captcha contra pedidos falsos (veja `PLANO
 
 ## Fluxo de cadastro
 
-1. No Console do Firebase, crie a conta do dono (Authentication, e-mail/senha) e confira que o UID dela é o `DONO_UID` configurado.
-2. Crie o documento `restaurantes/{id}` (nome, taxa, horários, `ativo: true`) e, se quiser, cole o `{id}` em `RESTAURANTE_ID`.
-3. O dono entra em `/painel/` e administra cardápio e pedidos.
-4. Para tirar o acesso, ponha `ativo: false` no restaurante (o dono perde acesso; o Mestre continua).
+1. O dono entra em `/painel` com o Google e preenche o cadastro (primeiro acesso, uma vez).
+2. Depois, `/painel` mostra Configurações, categorias e produtos; `/painel/pedidos` recebe os pedidos.
+3. Para trocar o dono ou desativar o restaurante, edite `config/gestor` ou `ativo` direto no Console do Firebase.
 
 ## Estrutura Firestore
 
-- `restaurantes/{restauranteId}` — dados gerais e configurações (`ativo` só o Mestre altera). Leitura pública só se `ativo == true`.
+- `restaurantes/{restauranteId}` — dados gerais e configurações (criado só pelo servidor; `ativo` só se muda pelo Console). Leitura pública só se `ativo == true`.
 - `restaurantes/{restauranteId}/categorias/{categoriaId}` — categorias do cardápio (`nome`, `ativo`, `ordem`). Leitura pública só das ativas.
 - `restaurantes/{restauranteId}/produtos/{produtoId}` — produtos: `nome`, `descricao`, `precoCentavos`, `categoriaId`, `disponivel`, `ativo` (falso = arquivado). Leitura pública só dos ativos.
-- `restaurantes/{restauranteId}/pedidos/{pedidoId}` — pedidos (criados e alterados só pelo servidor): `numero`, `status`, `itens` (nome, preço e custo copiados), `subtotalCentavos`, `descontoCentavos`, `cupom`, `taxaEntregaCentavos`, `totalCentavos`, `custoTotalMicro`, `cliente`, `entrega`, `pagamento`, `observacao`. **Só o restaurante (e o Mestre) lê.**
+- `restaurantes/{restauranteId}/pedidos/{pedidoId}` — pedidos (criados e alterados só pelo servidor): `numero`, `status`, `itens` (nome, preço e custo copiados), `subtotalCentavos`, `descontoCentavos`, `cupom`, `taxaEntregaCentavos`, `totalCentavos`, `custoTotalMicro`, `cliente`, `entrega`, `pagamento`, `observacao`. **Só o gestor lê.**
 - `restaurantes/{restauranteId}/ingredientes/{id}` e `receitas/{produtoId}` — custos (**privados**). `cupons/{CODIGO}` — cupons (**privados**; `usos` só o servidor altera). `resumos/{AAAA-MM-DD}` — resumo diário somado pelo servidor (o restaurante só lê).
 - `restaurantes/{restauranteId}/acompanhamento/{pedidoId}` — versão pública do pedido, sem dados pessoais (`numero`, `status`, `primeiroNome`, `itens` com nome/quantidade/subtotal, valores, `pagamento`, `motivoCancelamento`). Criada junto com o pedido; o cliente lê só pelo ID (sem listagem) e o painel atualiza o status nos dois documentos no mesmo lote.
 - `restaurantes/{restauranteId}/dispositivos/{token}` — aparelhos do restaurante que recebem push. O painel cadastra e remove; só o servidor lê.
@@ -130,18 +129,16 @@ As regras negam as coleções antigas e qualquer caminho não listado.
 
 ## Limites das regras
 
-Preço até R$ 10.000,00, taxa de entrega até R$ 1.000,00, horários no formato `HH:MM` (abertura maior que fechamento significa que fecha no dia seguinte), `criadoEm`/`atualizadoEm` presos ao horário do servidor, produto só com categoria existente. Restaurantes nunca são apagados pelo app (desative em vez de excluir) e produtos só são apagados pelo Mestre. Pedido nunca é apagado nem alterado pelo navegador: o status muda pelo servidor, seguindo o andamento válido (novo, preparando, saiu para entrega, entregue; cancelar até sair entregue).
+Preço até R$ 10.000,00, taxa de entrega até R$ 1.000,00, horários no formato `HH:MM` (abertura maior que fechamento significa que fecha no dia seguinte), `criadoEm`/`atualizadoEm` presos ao horário do servidor, produto só com categoria existente. Restaurantes nunca são apagados pelo app (desative em vez de excluir) e produtos nunca são apagados pelo navegador (só arquivados). Pedido nunca é apagado nem alterado pelo navegador: o status muda pelo servidor, seguindo o andamento válido (novo, preparando, saiu para entrega, entregue; cancelar até sair entregue).
 
 ## Segurança e limites desta versão
 
-- O UID Mestre está fixado nas regras e em `js/firebase-config.js`; no cliente ele só mostra/esconde telas.
-- As contas gestoras são só duas, fixadas por UID (Mestre e dono). Os UIDs ficam em `firestore.rules`, `api/_comum.js` e `js/firebase-config.js`: se trocar um, troque os três. Use para o dono um e-mail que ele controla (o "Esqueci minha senha" do painel envia o link para ele).
+- Há um só gestor: o UID em `config/gestor` (gravado no primeiro acesso; só o servidor escreve). Para trocar o dono, apague esse documento e o restaurante pelo Console e refaça o primeiro acesso, ou edite o campo `uid`.
 - Variável opcional na Vercel: `SITE_URL` (ex.: `https://seu-site.vercel.app`). Quando existe, o link dos avisos push usa sempre ela, sem depender de cabeçalhos da requisição.
 - Controle de abuso: os documentos de `_limites` têm o campo `expiraEm`. No Firebase Console > Firestore > TTL, crie uma política para a coleção `_limites` no campo `expiraEm` e o banco apaga esses documentos sozinho.
 - Os códigos de acompanhamento e de indicação são derivados (HMAC) da `private_key` da conta de serviço. Se você trocar essa chave, os códigos de indicação novos mudam; pedidos já criados continuam funcionando.
 - Cupom: só as conferências que falham contam no limite de 20 por IP a cada 10 minutos; conferir um cupom válido (ao mudar a quantidade no carrinho) não gasta esse limite.
-- O Mestre e o restaurante compartilham a mesma sessão do navegador.
-- O documento público do restaurante inclui o campo `criadoPor` (UID do Mestre, que já aparece no código do site). Não coloque dados privados nele.
+- O documento público do restaurante inclui o campo `criadoPor` (UID do dono). Não coloque dados privados nele.
 - **Pedido:** quem tem o link do pedido vê só o acompanhamento (itens, valores, status e primeiro nome), nunca telefone nem endereço. O código tem 32 caracteres, gerado pelo servidor e impossível de adivinhar, mas não compartilhe o link publicamente. Pedidos criados antes dessa versão mantêm o código antigo (de 24 caracteres) e continuam funcionando.
 - **Pedidos antigos** (criados antes do acompanhamento público) não têm a versão pública: o cliente deles não vê mais o andamento, e o painel atualiza só o pedido completo.
 - Limites contra abuso: 5 pedidos por telefone e 12 por IP a cada 10 minutos, no máximo 15 pedidos "novos" parados em 30 minutos, e 20 conferências de cupom por IP a cada 10 minutos. **Não há captcha**: um trote com telefones diferentes ainda é possível (veja `PLANO-PAGO.md`).
@@ -171,8 +168,3 @@ Preço até R$ 10.000,00, taxa de entrega até R$ 1.000,00, horários no formato
 - `vercel.json` — Cabeçalhos de segurança (CSP sem script inline), URLs limpas e região das funções (`gru1`, São Paulo).
 
 > As páginas públicas usam caminhos absolutos (`/js/...`, `/css/...`), que funcionam com `cleanUrls` e sem barra final. O painel `painel/` carrega os scripts com `../js/...`, e os links para `/painel/pedidos` são absolutos pelo mesmo motivo.
-
-## Primeiro restaurante (sem Console)
-
-Entre em `/painel` com a conta do Mestre (`MASTER_UID`). Se ainda não existir restaurante, aparece o formulário **Cadastrar o restaurante** (nome, taxa, horário). Contas que não são do Mestre nem do dono veem o próprio código (UID) na tela, para colocar em `js/firebase-config.js`, `api/_comum.js` e `firestore.rules`.
-O Firestore (criar o banco), a publicação das regras e os provedores de login continuam sendo passos únicos no Firebase Console.

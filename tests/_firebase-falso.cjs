@@ -39,23 +39,38 @@ function aplicar(existente, novo, merge) {
 }
 
 const dados = new Map(); // caminho -> objeto
+const DONO_UID = "dono-teste"; // UID do dono nos testes (config/gestor)
 
 class Snap {
   constructor(ref, valor) { this.ref = ref; this.id = ref.id; this.exists = valor !== undefined; this._v = valor; }
   data() { return this._v === undefined ? undefined : clonar(this._v); }
 }
 
+const emMs = (v) => (v instanceof Ts ? v.ms : v instanceof Date ? v.getTime() : v);
+
 class Consulta {
-  constructor(colecao) { this.colecao = colecao; this.max = Infinity; }
-  where() { return this; }
+  constructor(colecao) { this.colecao = colecao; this.max = Infinity; this.filtros = []; }
+  where(campo, op, valor) {
+    const nova = new Consulta(this.colecao);
+    nova.max = this.max;
+    nova.filtros = [...this.filtros, { campo, op, valor }];
+    return nova;
+  }
   orderBy() { return this; }
-  limit(n) { this.max = n; return this; }
+  limit(n) { const nova = new Consulta(this.colecao); nova.max = n; nova.filtros = this.filtros; return nova; }
+  passa(valor) {
+    return this.filtros.every(({ campo, op, valor: alvo }) => {
+      const v = emMs(valor[campo]);
+      const a = emMs(alvo);
+      return op === "==" ? v === a : op === ">=" ? v >= a : true;
+    });
+  }
   async get() {
     const prefixo = this.colecao.path + "/";
     const docs = [];
     for (const [caminho, valor] of dados) {
       if (caminho.startsWith(prefixo) && !caminho.slice(prefixo.length).includes("/")) {
-        docs.push(new Snap(new Doc(caminho), valor));
+        if (this.passa(valor)) docs.push(new Snap(new Doc(caminho), valor));
       }
     }
     return { docs: docs.slice(0, this.max), size: Math.min(docs.length, this.max) };
@@ -65,7 +80,7 @@ class Consulta {
 class Colecao {
   constructor(caminho) { this.path = caminho; this.id = caminho.split("/").pop(); }
   doc(id) { return new Doc(`${this.path}/${id}`); }
-  where() { return new Consulta(this); }
+  where(...a) { return new Consulta(this).where(...a); }
   orderBy() { return new Consulta(this); }
   limit(n) { return new Consulta(this).limit(n); }
   get() { return new Consulta(this).get(); }
@@ -98,7 +113,9 @@ const db = {
 // Atalhos para os testes
 const banco = {
   db,
-  limpar: () => dados.clear(),
+  // Limpa tudo e já deixa o dono configurado (config/gestor), como depois do primeiro acesso
+  limpar: () => { dados.clear(); dados.set("config/gestor", { uid: DONO_UID }); },
+  limparTudo: () => dados.clear(),
   gravar: (caminho, valor) => dados.set(caminho, aplicar({}, valor, false)),
   ler: (caminho) => (dados.has(caminho) ? clonar(dados.get(caminho)) : undefined),
   caminhos: () => [...dados.keys()]
@@ -127,6 +144,7 @@ const mocks = {
       }
     })
   },
+  "firebase-admin/security-rules": { getSecurityRules: () => ({ releaseFirestoreRulesetFromSource: async () => ({}) }) },
   "firebase-admin/messaging": { getMessaging: () => ({ sendEachForMulticast: async () => ({ responses: [] }) }) },
   "@vercel/functions": { waitUntil: () => {} }
 };
@@ -155,4 +173,4 @@ function chamar(handler, { corpo = {}, token, metodo = "POST", ip = "1.2.3.4" } 
   });
 }
 
-module.exports = { banco, chamar, Ts };
+module.exports = { banco, chamar, Ts, DONO_UID };

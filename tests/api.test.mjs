@@ -7,12 +7,13 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { banco, chamar, Ts } = require("./_firebase-falso.cjs"); // ANTES de carregar as funções
+const { banco, chamar, Ts, DONO_UID } = require("./_firebase-falso.cjs"); // ANTES de carregar as funções
 const criarPedido = require("../api/criar-pedido.js");
 const atualizarStatus = require("../api/atualizar-status.js");
 const cancelarPedido = require("../api/cancelar-pedido.js");
 const validarCupom = require("../api/validar-cupom.js");
-const { MASTER_UID, DONO_UID } = require("../api/_comum.js");
+const instalar = require("../api/instalar.js");
+
 const { diaSP } = require("../api/_status-regras.js");
 
 const R = "restaurantes/r1";
@@ -150,11 +151,61 @@ test("sem login, sessão inválida, conta que não é do restaurante: negados", 
   assert.equal(pedidoDoc(id).status, "novo");
 });
 
-test("restaurante desativado: o dono não muda status; o Mestre muda", async () => {
+test("restaurante desativado: o dono ainda atende os pedidos que já existem", async () => {
   const id = await novoPedido();
   banco.gravar(R, { nome: "Lanchonete Teste", ativo: false, aberto: true, horarioAbertura: "00:00", horarioFechamento: "00:00", taxaEntregaCentavos: 500 });
-  assert.equal((await status(DONO_UID, id, "preparando")).codigo, 403);
-  assert.equal((await status(MASTER_UID, id, "preparando")).codigo, 200);
+  assert.equal((await status(DONO_UID, id, "preparando")).codigo, 200);
+  assert.equal((await status("outroUsuario", id, "entregue")).codigo, 403);
+});
+
+test("limite por conta: só 2 pedidos novos ao mesmo tempo; outras contas não são afetadas", async () => {
+  const pedir = (n, conta) => chamar(criarPedido, { corpo: corpoPedido(chaveDe(n)), ip: `10.9.0.${n}`, token: conta });
+  assert.equal((await pedir(11, "abusador")).codigo, 201);
+  assert.equal((await pedir(12, "abusador")).codigo, 201);
+  const barrado = await pedir(13, "abusador");
+  assert.equal(barrado.codigo, 429);
+  assert.equal(barrado.corpo.codigo, "muitos_pendentes");
+  assert.equal((await pedir(14, "cliente-normal")).codigo, 201); // o resto do movimento continua
+  // Quando o restaurante responde, a conta volta a poder pedir
+  const primeiro = banco.caminhos().find((c) => c.startsWith(`${R}/pedidos/`));
+  await status(DONO_UID, primeiro.split("/").pop(), "preparando");
+  assert.equal((await pedir(15, "abusador")).codigo, 201);
+});
+
+// ---------- Primeiro acesso (/api/instalar) ----------
+const dadosRestaurante = (extra = {}) => ({ nome: "Pizzaria da Ana", taxaEntregaCentavos: 700, horarioAbertura: "18:00", horarioFechamento: "23:30", ...extra });
+
+test("primeiro acesso: cria o restaurante, grava o dono e só funciona uma vez", async () => {
+  banco.limparTudo();
+  assert.equal((await chamar(instalar, { corpo: dadosRestaurante() })).codigo, 401); // sem login
+  assert.equal((await chamar(instalar, { token: "senhaAna", corpo: dadosRestaurante() })).codigo, 403); // só com o Google
+  assert.equal((await chamar(instalar, { token: "ana", corpo: dadosRestaurante({ nome: "x" }) })).codigo, 400);
+  assert.equal((await chamar(instalar, { token: "ana", corpo: dadosRestaurante({ taxaEntregaCentavos: -1 }) })).codigo, 400);
+  assert.equal((await chamar(instalar, { token: "ana", corpo: dadosRestaurante({ horarioAbertura: "25:00" }) })).codigo, 400);
+
+  const r = await chamar(instalar, { token: "ana", corpo: dadosRestaurante() });
+  assert.equal(r.codigo, 201, JSON.stringify(r.corpo));
+  assert.equal(r.corpo.regrasPublicadas, true);
+  assert.equal(banco.ler("config/gestor").uid, "ana");
+  const rest = banco.ler(`restaurantes/${r.corpo.restauranteId}`);
+  assert.equal(rest.nome, "Pizzaria da Ana");
+  assert.equal(rest.ativo, true);
+  assert.equal(rest.aberto, false); // começa fechado até o dono abrir
+
+  const outra = await chamar(instalar, { token: "intruso", corpo: dadosRestaurante({ nome: "Invasor" }) });
+  assert.equal(outra.codigo, 409);
+  assert.equal(banco.ler("config/gestor").uid, "ana");
+  assert.equal(banco.caminhos().filter((c) => /^restaurantes\/[^/]+$/.test(c)).length, 1);
+});
+
+test("depois do primeiro acesso, só a dona muda o status dos pedidos", async () => {
+  banco.limparTudo();
+  const inst = await chamar(instalar, { token: "ana", corpo: dadosRestaurante() });
+  const rid = inst.corpo.restauranteId;
+  const falta = await chamar(atualizarStatus, { token: "intruso", corpo: { restauranteId: rid, pedidoId: "a".repeat(24), status: "preparando" } });
+  assert.equal(falta.codigo, 403);
+  const dona = await chamar(atualizarStatus, { token: "ana", corpo: { restauranteId: rid, pedidoId: "a".repeat(24), status: "preparando" } });
+  assert.equal(dona.codigo, 404); // passou da checagem de permissão (o pedido é que não existe)
 });
 
 test("status inexistente, pedido inexistente e método errado", async () => {
@@ -556,6 +607,8 @@ test("limite por conta: a mesma conta Google não faz mais de 5 pedidos em 10 mi
       ip: `10.8.${n}.1`, token: "cliSpam"
     });
     codigos.push(r.codigo);
+    // O restaurante responde cada pedido: assim só o limite de 5 por 10 minutos entra em jogo (e não o de 2 abertos)
+    if (r.codigo === 201) await status(DONO_UID, r.corpo.pedidoId, "preparando");
   }
   assert.deepEqual(codigos, [201, 201, 201, 201, 201, 429, 429]);
   const outra = await chamar(criarPedido, { corpo: corpoPedido(chaveDe(20)), ip: "10.8.20.1", token: "cliOutra" });

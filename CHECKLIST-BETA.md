@@ -6,10 +6,10 @@ Marque cada item no celular. Só começa a semana real quando as partes 1 a 4 es
 
 - [ ] O último deploy na Vercel está **verde** (Deployments → o mais recente com "Ready").
 - [ ] Variável `FIREBASE_SERVICE_ACCOUNT` está na Vercel (Settings → Environment Variables).
-- [ ] **Depois** do deploy verde: copie o `firestore.rules` do GitHub (branch `main`) para Firebase Console → Firestore Database → **Regras** → **Publicar**.
+- [ ] **Depois** do deploy verde e do primeiro acesso: confira em Firebase Console → Firestore Database → **Regras** que o conteúdo do `firestore.rules` do GitHub está publicado (o primeiro acesso tenta publicar sozinho).
 - [ ] Firebase Authentication → Settings → **Authorized domains** tem o endereço do site (o da Vercel e, se tiver, o domínio próprio).
 - [ ] Firebase Authentication → Sign-in method → **Google** está **ativado** (sem isso o cliente não consegue entrar nem pedir).
-- [ ] O restaurante piloto existe no Firestore (`ativo: true`) e o login do dono (Authentication) tem o mesmo UID de `DONO_UID` (`js/firebase-config.js`, `api/_comum.js` e `firestore.rules`). Use para o dono um e-mail que ele controla de verdade: o "Esqueci minha senha" do painel envia o link para esse endereço.
+- [ ] Primeiro acesso feito em `/painel` (Google + cadastro do restaurante): o restaurante e o dono existem, e o banco e as regras foram criados/publicados (a tela avisa se faltou algo no Console).
 - [ ] Cardápio real cadastrado: categorias, todos os produtos, preços, **taxa de entrega** e **horário**.
 - [ ] Restaurante aberto e dentro do horário.
 

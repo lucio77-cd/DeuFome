@@ -10,14 +10,9 @@
 <header class="topo topo-painel"><img class="logo" src="/marca/logo.svg" alt="Deu Fome" width="53" height="38"><span class="topo-secundario">Restaurante</span></header>
 <main class="container painel-container">
   <section id="loginCard" class="card">
-    <h1>Entrar no restaurante</h1><p class="texto-suave">Use a conta do dono do restaurante.</p>
-    <form id="loginForm">
-      <div class="campo"><label for="email">E-mail</label><input id="email" type="email" autocomplete="username" required></div>
-      <div class="campo"><label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password" required></div>
-      <button class="btn btn-bloco" type="submit">Entrar</button>
-    </form><p id="loginErro" class="mensagem erro" aria-live="polite"></p>
-    <p class="texto-pequeno centro"><button id="esqueciSenha" class="link-botao" type="button">Esqueci minha senha</button></p>
-    <p class="texto-suave texto-pequeno centro">Ainda não tem acesso? A conta do restaurante é criada pelo Mestre do Deu Fome — fale com ele para cadastrar seu estabelecimento.</p>
+    <h1>Entrar no restaurante</h1><p class="texto-suave">Entre com a conta Google do dono do restaurante. No primeiro acesso, é por aqui que você cadastra o restaurante.</p>
+    <button id="entrarGoogle" class="btn btn-bloco" type="button">Entrar com o Google</button>
+    <p id="loginErro" class="mensagem erro" aria-live="polite"></p>
   </section>
 
   <div id="app" class="oculto">
@@ -31,11 +26,11 @@
       <a class="btn btn-secundario btn-bloco" style="margin-top:10px" href="/painel/dashboard">📊 Resultados</a>
     </section>
 
-    <section id="semVinculo" class="card mensagem aviso oculto">Esta conta não é a do restaurante. Entre com a conta do dono.<br><span class="texto-pequeno">Código desta conta: <code id="uidConta"></code></span></section>
+    <section id="semVinculo" class="card mensagem aviso oculto">Esta conta não é a do dono do restaurante. Entre com a conta Google do dono.</section>
 
     <section id="cadastroRestaurante" class="card oculto">
       <h2>Cadastrar o restaurante</h2>
-      <p class="texto-suave">Ainda não há restaurante no sistema. Preencha uma vez; depois o dono ajusta tudo em Configurações.</p>
+      <p class="texto-suave">Primeiro acesso: preencha os dados do restaurante. A conta Google com que você entrou passa a ser a do dono. Depois ajuste tudo em Configurações.</p>
       <form id="cadastroForm">
         <div class="campo"><label for="cadNome">Nome do restaurante</label><input id="cadNome" maxlength="80" required></div>
         <div class="grade-dois">
@@ -44,6 +39,7 @@
           <div class="campo"><label for="cadFechamento">Fecha às</label><input id="cadFechamento" type="time" value="22:00" required></div>
         </div>
         <button class="btn btn-bloco" type="submit">Cadastrar restaurante</button>
+        <p id="cadastroAviso" class="mensagem aviso oculto" aria-live="polite"></p>
       </form>
     </section>
     <section id="erroCarga" class="card mensagem erro oculto">Não foi possível carregar os dados. <button id="tentarDeNovo" class="btn btn-secundario btn-pequeno" type="button">Tentar de novo</button></section>
