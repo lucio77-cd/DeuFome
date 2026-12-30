@@ -87,11 +87,10 @@ function tocarCicloAlerta() {
   try {
     const ctx = contextoAudio();
     if (!ctx) return;
-    if (ctx.state === "suspended") {
+    if (ctx.state !== "running") { // "suspended" ou "interrupted" (iPhone, após ligação ou tela bloqueada)
       ctx.resume().then(() => { if (ctx.state === "running") tocarCicloAlerta(); }).catch(() => {});
       return;
     }
-    if (ctx.state !== "running") return;
     ultimoToqueAlerta = agora;
     [880, 880, 1174].forEach((frequencia, i) => {
       const inicio = ctx.currentTime + i * 0.35;
@@ -131,7 +130,7 @@ async function liberarAudio() {
   try {
     const ctx = contextoAudio();
     if (!ctx) return;
-    if (ctx.state === "suspended") await ctx.resume();
+    if (ctx.state !== "running") await ctx.resume();
     // Só no destravamento: depois disso quem toca é o temporizador, não cada clique no painel.
     if (ctx.state === "running" && !audioLiberado) {
       audioLiberado = true;

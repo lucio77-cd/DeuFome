@@ -72,8 +72,8 @@ test("user-agent vazio ou ausente não é navegador embutido", () => {
   }
 });
 
-test("erro de janela bloqueada/ambiente pede abrir no navegador; erro comum, não", () => {
-  assert.equal(N.erroPrecisaAbrirNoNavegador({ code: "auth/popup-blocked" }), true);
+test("erro de ambiente pede abrir no navegador; pop-up bloqueado e erro comum, não", () => {
+  assert.equal(N.erroPrecisaAbrirNoNavegador({ code: "auth/popup-blocked" }), false);
   assert.equal(N.erroPrecisaAbrirNoNavegador({ code: "auth/operation-not-supported-in-this-environment" }), true);
   assert.equal(N.erroPrecisaAbrirNoNavegador({ code: "auth/web-storage-unsupported" }), true);
   assert.equal(N.erroPrecisaAbrirNoNavegador({ message: "Error 403: disallowed_useragent" }), true);
@@ -100,4 +100,9 @@ test("ação do alerta: iniciar, manter, parar ou nada", () => {
   assert.equal(N.acaoAlerta([pedido("preparando")], true), "parar");
   assert.equal(N.acaoAlerta([], true), "parar");
   assert.equal(N.acaoAlerta([], false), "nada");
+});
+
+test("link para o navegador vai para a entrada do site e leva o convite", () => {
+  assert.equal(N.linkParaNavegador("https://x.app", ""), "https://x.app/");
+  assert.equal(N.linkParaNavegador("https://x.app", "ABCDEF0123"), "https://x.app/?ref=ABCDEF0123");
 });

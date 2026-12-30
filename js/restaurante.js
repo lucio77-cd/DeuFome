@@ -3,11 +3,14 @@
 import { db } from "./firebase-config.js";
 import { $, criar, formatarMoeda, mensagemErroFirebase, toast } from "./utils.js";
 import { statusRestaurante, textoTaxa, textoHorario } from "./cliente.js";
+import { avisarSeNavegadorEmbutido } from "./aviso-navegador.js";
 import { lerFavoritos, alternarFavorito } from "./favoritos.js";
 import { lerCarrinho, adicionar, carrinhoDeOutroRestaurante, totalDeItens, subtotalCentavos, MAX_POR_ITEM, MAX_UNIDADES } from "./carrinho.js";
 import { collection, doc, getDoc, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const conteudo = $("#conteudo");
+// A home redireciona para cá: o aviso precisa aparecer antes de a pessoa montar o carrinho.
+avisarSeNavegadorEmbutido(conteudo);
 let contexto = null; // cardápio na tela: { id, nome, produtos: Map(id -> produto) }
 
 function aviso(texto) {

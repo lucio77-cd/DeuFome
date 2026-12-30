@@ -2,7 +2,8 @@
 // Quem abre o link pelo Instagram/WhatsApp/Facebook cai num navegador interno do aplicativo, onde o
 // Google costuma bloquear o login. Aqui mostramos a saída: abrir no navegador (Chrome/Safari) ou
 // copiar o link. A detecção em si é pura e testada (js/nao-perder-pedido.js).
-import { detectarNavegadorEmbutido, erroPrecisaAbrirNoNavegador } from "./nao-perder-pedido.js";
+import { detectarNavegadorEmbutido, erroPrecisaAbrirNoNavegador, linkParaNavegador } from "./nao-perder-pedido.js";
+import { lerIndicacao } from "./indicacao-link.js";
 import { criar } from "./utils.js";
 
 function estaComoAppInstalado() {
@@ -18,14 +19,15 @@ export function navegadorEmbutidoAtual() {
 }
 
 function textoDoAviso(app) {
-  const deOnde = app && app !== "outro aplicativo" ? ` pelo ${app}` : " por outro aplicativo";
-  return `Você abriu o Deu Fome${deOnde}, e o Google pode bloquear o login aqui dentro. ` +
-    "Para entrar, toque nos três pontinhos (ou em Compartilhar) e escolha “Abrir no navegador” " +
+  const inicio = !app ? "Este navegador pode bloquear o login com o Google. "
+    : `Você abriu o Deu Fome ${app === "outro aplicativo" ? "por outro aplicativo" : `pelo ${app}`}, e o Google pode bloquear o login aqui dentro. `;
+  return inicio +
+    "Antes de montar o pedido (o carrinho não passa para o outro navegador), toque nos três pontinhos (ou em Compartilhar) e escolha “Abrir no navegador” " +
     "(Chrome ou Safari). Se não achar essa opção, copie o link abaixo e cole no navegador.";
 }
 
 async function copiarLink(botao) {
-  const link = window.location.href;
+  const link = linkParaNavegador(window.location.origin, lerIndicacao());
   try {
     await window.navigator.clipboard.writeText(link);
     botao.textContent = "Link copiado ✓";
@@ -66,6 +68,7 @@ export function avisarSeNavegadorEmbutido(botaoEntrar) {
 // navegador embutido), mostra a orientação em vez do erro cru. Retorna a mensagem para a tela,
 // ou "" quando o erro não é desse tipo (aí quem chama mostra o erro normal).
 export function mensagemSePrecisaAbrirNoNavegador(erro, botaoEntrar) {
+  if (erro && erro.code === "auth/network-request-failed") return ""; // falta de internet não é bloqueio
   const deteccao = navegadorEmbutidoAtual();
   if (!deteccao.embutido && !erroPrecisaAbrirNoNavegador(erro)) return "";
   mostrarAvisoNavegadorEmbutido(botaoEntrar, deteccao.app);

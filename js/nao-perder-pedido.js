@@ -38,10 +38,9 @@ export function detectarNavegadorEmbutido(userAgent, opcoes = {}) {
   return { embutido: false, app: "" };
 }
 
-// Erros de login que indicam ambiente embutido ou janela bloqueada: nesses casos a orientação certa é
-// "abra no navegador", e não o texto cru do erro.
+// Erros de login que indicam ambiente sem suporte: a orientação certa é "abra no navegador".
+// "popup-blocked" fica de fora: no Chrome/Safari normal a saída é permitir pop-ups (mensagemErroFirebase).
 const CODIGOS_ABRIR_NO_NAVEGADOR = new Set([
-  "auth/popup-blocked",
   "auth/operation-not-supported-in-this-environment",
   "auth/web-storage-unsupported"
 ]);
@@ -51,6 +50,12 @@ export function erroPrecisaAbrirNoNavegador(erro) {
   if (CODIGOS_ABRIR_NO_NAVEGADOR.has(erro.code || "")) return true;
   // O Google responde "disallowed_useragent" quando recusa login em navegador embutido.
   return /disallowed_useragent|secure browser/i.test(String(erro.message || ""));
+}
+
+// Link para levar ao navegador: a porta de entrada do site (nunca a página atual, porque o carrinho fica
+// no aparelho e não passa de um navegador para outro). O convite de indicação vai junto.
+export function linkParaNavegador(origem, codigoIndicacao) {
+  return `${origem}/${codigoIndicacao ? `?ref=${encodeURIComponent(codigoIndicacao)}` : ""}`;
 }
 
 export function contarPedidosNovos(pedidos) {
