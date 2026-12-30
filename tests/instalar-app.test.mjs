@@ -83,7 +83,7 @@ test("computador sem prompt: instrução pelo menu do navegador", () => {
 
 test("botão de som: só 'running' é ativado; o resto pede toque", () => {
   assert.deepEqual(estadoBotaoSom("running"),
-    { ativo: true, desabilitado: true, rotulo: "🔊 Som ativado" });
+    { ativo: true, desabilitado: false, rotulo: "🔊 Som ativado — toque para testar" });
   for (const estado of ["suspended", "interrupted", "closed", null, undefined, ""]) {
     const r = estadoBotaoSom(estado);
     assert.equal(r.ativo, false, String(estado));

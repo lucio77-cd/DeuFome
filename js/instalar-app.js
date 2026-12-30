@@ -3,6 +3,8 @@
 // este módulo; ele monta o botão, registra o service worker e trata a instalação.
 // A decisão do que mostrar é pura e testada (js/instalar-app-calculo.js).
 import { instrucaoInstalacao } from "./instalar-app-calculo.js";
+import { linkParaNavegador } from "./nao-perder-pedido.js";
+import { lerIndicacao } from "./indicacao-link.js";
 import { criar } from "./utils.js";
 
 function estaComoAppInstalado() {
@@ -25,7 +27,9 @@ function registrarServiceWorker() {
 }
 
 async function copiarLink(botao) {
-  const link = window.location.href;
+  // Cliente: entrada do site com o convite (igual ao aviso de login). Painel: a própria página.
+  const link = window.location.pathname.startsWith("/painel")
+    ? window.location.href : linkParaNavegador(window.location.origin, lerIndicacao());
   try {
     await window.navigator.clipboard.writeText(link);
     botao.textContent = "Link copiado ✓";

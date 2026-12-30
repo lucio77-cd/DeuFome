@@ -252,6 +252,7 @@ function iniciarEscuta(restauranteId) {
   primeiraCarga = true;
   lista.replaceChildren(criar("p", { class: "texto-suave", texto: "Carregando pedidos..." }));
   $("#historicoArea").classList.remove("oculto");
+  $("#avisosArea").classList.remove("oculto"); // o botão de som não espera o cadastro do push
   if (!$("#dataHistorico").value) $("#dataHistorico").value = hoje();
   $("#dataHistorico").max = hoje();
   carregarHistorico();

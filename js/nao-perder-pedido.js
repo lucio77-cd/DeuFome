@@ -87,7 +87,8 @@ export function estadoBotaoSom(estadoAudio, suportado = true) {
     return { ativo: false, desabilitado: true, rotulo: "🔇 Este navegador não toca som de aviso" };
   }
   if (estadoAudio === "running") {
-    return { ativo: true, desabilitado: true, rotulo: "🔊 Som ativado" };
+    // Continua clicável: desabilitar no meio do toque/clique cancela o "click" (e o bipe de teste).
+    return { ativo: true, desabilitado: false, rotulo: "🔊 Som ativado — toque para testar" };
   }
   return { ativo: false, desabilitado: false, rotulo: "🔇 Som desligado — toque para ativar" };
 }
