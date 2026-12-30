@@ -125,3 +125,8 @@ test("service worker de instalar não guarda cache de código", () => {
   assert.doesNotMatch(sw, /caches\.(open|match|put)/);
   assert.doesNotMatch(sw, /\.respondWith\(/);
 });
+
+test("copiar link no lado do cliente leva à entrada com o convite, não à página atual", () => {
+  const js = readFileSync(new URL("../js/instalar-app.js", import.meta.url), "utf8");
+  assert.match(js, /linkParaNavegador\(window\.location\.origin, lerIndicacao\(\)\)/);
+});
