@@ -90,3 +90,18 @@ test("valor corrompido no cupom é recusado em vez de gerar desconto estranho", 
   assert.equal(avaliar({ ...base, valor: "10" }).ok, false);
   assert.equal(avaliar({ ...base, tipo: "fixo", valor: 0 }).ok, false);
 });
+
+test("frete grátis na retirada é recusado; percentual e fixo funcionam igual, com taxa zero", () => {
+  const frete = avaliar({ ...base, tipo: "frete_gratis", valor: 0 }, { taxaCentavos: 0, tipoPedido: "retirada" });
+  assert.equal(frete.ok, false);
+  assert.match(frete.motivo, /frete grátis/);
+  const percentual = avaliar(base, { taxaCentavos: 0, tipoPedido: "retirada" });
+  assert.equal(percentual.ok, true);
+  assert.equal(percentual.descontoCentavos, 360);
+  assert.equal(percentual.totalCentavos, 3240);
+  const fixo = avaliar({ ...base, tipo: "fixo", valor: 500 }, { taxaCentavos: 0, tipoPedido: "retirada" });
+  assert.equal(fixo.totalCentavos, 3100);
+  // Sem tipoPedido (chamadas antigas) o frete grátis continua valendo para entrega
+  assert.equal(avaliar({ ...base, tipo: "frete_gratis", valor: 0 }).ok, true);
+  assert.equal(avaliar({ ...base, tipo: "frete_gratis", valor: 0 }, { tipoPedido: "entrega" }).ok, true);
+});

@@ -25,13 +25,18 @@ async function carregar(user) {
     lista.replaceChildren(...indice.docs.map((d, i) => {
       const p = d.data();
       const acomp = acompanhamentos[i] && acompanhamentos[i].exists() ? acompanhamentos[i].data() : null;
-      const status = acomp ? (ROTULO_STATUS[acomp.status] || acomp.status) : "—";
+      // Retirada: o tipo vem do índice (gravado pelo servidor) ou do acompanhamento; pedido antigo não tem = entrega
+      const retirada = p.tipo === "retirada" || (acomp && acomp.tipo === "retirada");
+      const rotulos = retirada
+        ? { ...ROTULO_STATUS, saiu_para_entrega: "Pronto para retirar", entregue: "Retirado" }
+        : ROTULO_STATUS;
+      const status = acomp ? (rotulos[acomp.status] || acomp.status) : "—";
       return criar("a", {
         class: "card card-link", href: `/pedido?r=${encodeURIComponent(p.restauranteId)}&p=${encodeURIComponent(d.id)}`
       },
         criar("strong", { texto: `${p.restauranteNome || "Restaurante"} · Pedido #${p.numero}` }),
         criar("p", { class: "texto-suave texto-pequeno", texto: formatarDataHora(p.criadoEm) }),
-        criar("p", { texto: `${formatarMoeda(p.totalCentavos)} · ${status}` }));
+        criar("p", { texto: `${formatarMoeda(p.totalCentavos)} · ${retirada ? "🏪 Retirada · " : ""}${status}` }));
     }));
   } catch (erro) {
     if (minha !== carga) return;

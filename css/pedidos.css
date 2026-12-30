@@ -58,6 +58,21 @@
   @page { margin: 6mm; }
 }
 
+/* Escolha entrega x retirada no carrinho */
+.tipo-pedido { border: 0; margin: 0 0 6px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.tipo-pedido legend { font-weight: 700; padding: 0; margin-bottom: 8px; }
+.tipo-pedido label {
+  flex: 1 1 140px; display: flex; align-items: center; gap: 8px; padding: 12px;
+  border: 1px solid var(--cor-borda); border-radius: var(--raio); cursor: pointer; font-weight: 600;
+}
+.tipo-pedido label:has(input:checked) { border-color: var(--cor-primaria); background: #FFF8EA; }
+.tipo-pedido input { width: 20px; min-height: 20px; margin: 0; accent-color: var(--cor-primaria); }
+.tipo-pedido p { flex: 1 1 100%; margin: 2px 0 0; }
+
+/* Retirada no cartão do painel (também sai na impressão) */
+.pedido-retirada { font-weight: 800; font-size: 1.05rem; }
+@media print { .pedido-retirada { color: #000; } }
+
 /* Cupom no carrinho */
 .cupom-bloco { margin: 14px 0 6px; }
 .cupom-linha { display: flex; gap: 8px; }

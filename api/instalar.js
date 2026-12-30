@@ -3,7 +3,8 @@
 // Só funciona UMA vez: com o sistema já configurado, responde 409. Se o banco ainda não existir, tenta criá-lo;
 // depois tenta publicar o firestore.rules. O que o Google não permitir volta em "faltaFazer".
 //
-// Corpo: { nome, taxaEntregaCentavos, horarioAbertura, horarioFechamento }   Cabeçalho: Authorization: Bearer <token Google>
+// Corpo: { nome, taxaEntregaCentavos, horarioAbertura, horarioFechamento, endereco?, aceitaRetirada? }
+// Cabeçalho: Authorization: Bearer <token Google>
 // Resposta 201: { ok, restauranteId, regrasPublicadas }  | 503 { codigo: "banco_nao_pronto" }
 
 const { FieldValue } = require("firebase-admin/firestore");
@@ -22,6 +23,13 @@ async function instalar(db, uid, corpo) {
   const abertura = String(corpo.horarioAbertura || "");
   const fechamento = String(corpo.horarioFechamento || "");
   if (!HORA_RE.test(abertura) || !HORA_RE.test(fechamento)) throw new ErroPedido(400, "Verifique o campo: horário.");
+  // Retirada no balcão (opcional no primeiro acesso; desligada por padrão). Ligada exige o endereço
+  // do restaurante, senão o cliente não sabe onde buscar o pedido.
+  const aceitaRetirada = corpo.aceitaRetirada === true;
+  const endereco = texto(corpo.endereco, "endereço do restaurante", 0, 160);
+  if (aceitaRetirada && endereco.length < 5) {
+    throw new ErroPedido(400, "Para aceitar retirada no balcão, informe o endereço do restaurante (rua, número, bairro).");
+  }
 
   const gestorRef = db.collection("config").doc("gestor");
   const restRef = db.collection("restaurantes").doc();
@@ -32,6 +40,7 @@ async function instalar(db, uid, corpo) {
     }
     t.create(restRef, {
       nome, taxaEntregaCentavos: taxa, horarioAbertura: abertura, horarioFechamento: fechamento,
+      endereco, aceitaRetirada,
       aberto: false, ativo: true, criadoPor: uid, criadoEm: FieldValue.serverTimestamp(), atualizadoEm: FieldValue.serverTimestamp()
     });
     t.create(gestorRef, { uid, criadoEm: FieldValue.serverTimestamp() });

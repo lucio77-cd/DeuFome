@@ -23,6 +23,12 @@
     <section class="card">
       <h2 id="nomeRestaurante"></h2>
       <p id="avisoStatus" class="mensagem aviso oculto"></p>
+      <fieldset id="blocoTipo" class="tipo-pedido oculto">
+        <legend>Como você quer receber?</legend>
+        <label><input type="radio" name="tipoPedido" id="tipoEntrega" value="entrega" checked> 🛵 Entrega</label>
+        <label><input type="radio" name="tipoPedido" id="tipoRetirada" value="retirada"> 🏪 Retirada no balcão</label>
+        <p id="enderecoRetirada" class="texto-suave oculto"></p>
+      </fieldset>
       <div id="listaItens"></div>
       <div class="cupom-bloco">
         <label for="cupomCodigo">Tem cupom de desconto?</label>
@@ -38,7 +44,7 @@
       <div class="resumo-linha"><span>Subtotal</span><span id="subtotal"></span></div>
       <div class="resumo-linha oculto" id="linhaDesconto"><span id="rotuloDesconto">Desconto</span><span id="valorDesconto"></span></div>
       <div class="resumo-linha oculto" id="linhaPontos"><span>Pontos de indicação</span><span id="valorPontos"></span></div>
-      <div class="resumo-linha"><span>Entrega</span><span id="taxa"></span></div>
+      <div class="resumo-linha"><span id="rotuloTaxa">Entrega</span><span id="taxa"></span></div>
       <div class="resumo-linha total"><span>Total</span><span id="total"></span></div>
     </section>
 
@@ -55,8 +61,8 @@
       <h2>Seus dados</h2>
       <div class="campo"><label for="nome">Nome</label><input id="nome" maxlength="60" autocomplete="name" required></div>
       <div class="campo"><label for="telefone">Telefone (com DDD)</label><input id="telefone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(49) 99999-9999" required></div>
-      <div class="campo"><label for="endereco">Endereço de entrega</label><input id="endereco" maxlength="160" autocomplete="street-address" placeholder="Rua, número, bairro" required></div>
-      <div class="campo"><label for="referencia">Ponto de referência (opcional)</label><input id="referencia" maxlength="80" placeholder="Ex.: portão azul, ao lado da padaria"></div>
+      <div class="campo" id="campoEndereco"><label for="endereco">Endereço de entrega</label><input id="endereco" maxlength="160" autocomplete="street-address" placeholder="Rua, número, bairro" required></div>
+      <div class="campo" id="campoReferencia"><label for="referencia">Ponto de referência (opcional)</label><input id="referencia" maxlength="80" placeholder="Ex.: portão azul, ao lado da padaria"></div>
       <div class="campo"><label for="observacao">Observação (opcional)</label><textarea id="observacao" rows="2" maxlength="200" placeholder="Ex.: sem cebola"></textarea></div>
 
       <h2>Ajude o restaurante (opcional)</h2>
@@ -81,7 +87,7 @@
           </select></div>
       </div>
 
-      <h2>Pagamento na entrega</h2>
+      <h2 id="tituloPagamento">Pagamento na entrega</h2>
       <div class="campo">
         <label for="pagamento">Forma de pagamento</label>
         <select id="pagamento" required>
@@ -97,7 +103,7 @@
 
       <p id="msg" class="mensagem erro" aria-live="polite"></p>
       <button id="enviar" class="btn btn-bloco" type="submit">Enviar pedido</button>
-      <p class="texto-suave centro" style="margin-top:10px">O valor final é confirmado pelo restaurante e pago na entrega.</p>
+      <p class="texto-suave centro" id="textoFinal" style="margin-top:10px">O valor final é confirmado pelo restaurante e pago na entrega.</p>
     </form>
   </div>
 </main>

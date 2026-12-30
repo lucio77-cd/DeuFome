@@ -534,7 +534,7 @@ test("pedido guarda só o UID do cliente, cria o índice 'Meus pedidos' e o acom
   assert.equal(acompDoc(id).clienteUid, undefined);
   const indice = banco.ler(`clientes/cliAna/pedidos/${id}`);
   assert.deepEqual({ ...indice, criadoEm: undefined }, {
-    restauranteId: "r1", restauranteNome: "Lanchonete Teste", numero: 1, totalCentavos: 4100, criadoEm: undefined
+    restauranteId: "r1", restauranteNome: "Lanchonete Teste", numero: 1, tipo: "entrega", totalCentavos: 4100, criadoEm: undefined
   });
   assert.equal(indice.entrega, undefined); // sem endereço nem telefone no índice
   assert.equal(banco.ler(`clientes/outraPessoa/pedidos/${id}`), undefined);
@@ -613,4 +613,181 @@ test("limite por conta: a mesma conta Google não faz mais de 5 pedidos em 10 mi
   assert.deepEqual(codigos, [201, 201, 201, 201, 201, 429, 429]);
   const outra = await chamar(criarPedido, { corpo: corpoPedido(chaveDe(20)), ip: "10.8.20.1", token: "cliOutra" });
   assert.equal(outra.codigo, 201); // outra conta não é afetada
+});
+
+// ---------- Retirada no balcão ----------
+// Subtotal 3600 (2 x 1500 + 600). Entrega: +500 = 4100. Retirada: 3600, sem taxa e sem endereço do cliente.
+const ENDERECO_RESTAURANTE = "Rua do Comércio, 123, Centro";
+const ligarRetirada = (extra = {}) => banco.gravar(R, {
+  nome: "Lanchonete Teste", ativo: true, aberto: true, horarioAbertura: "00:00", horarioFechamento: "00:00",
+  taxaEntregaCentavos: 500, aceitaRetirada: true, endereco: ENDERECO_RESTAURANTE, ...extra
+});
+const pedirRetirada = (n, extra = {}, token = `cli${n}`) => chamar(criarPedido, {
+  corpo: corpoPedido(chaveDe(n), { tipo: "retirada", totalEsperadoCentavos: 3600, ...extra }),
+  ip: `10.7.0.${n}`, token
+});
+
+test("retirada: taxa zero, total sem taxa, tipo gravado nos três documentos e endereço do cliente NÃO gravado", async () => {
+  ligarRetirada();
+  // O navegador manda endereço mesmo assim (página antiga em cache): o servidor ignora e não grava
+  const r = await pedirRetirada(1, { entrega: { endereco: "Rua Secreta do Cliente, 999", referencia: "portão azul" } });
+  assert.equal(r.codigo, 201, JSON.stringify(r.corpo));
+  assert.equal(r.corpo.totalCentavos, 3600);
+  const p = pedidoDoc(r.corpo.pedidoId);
+  assert.equal(p.tipo, "retirada");
+  assert.equal(p.taxaEntregaCentavos, 0);
+  assert.equal(p.taxaOriginalCentavos, 0); // não finge frete grátis no resumo nem no painel
+  assert.deepEqual(p.entrega, { endereco: "", referencia: "" });
+  assert.equal(p.enderecoRetirada, ENDERECO_RESTAURANTE);
+  const acomp = acompDoc(r.corpo.pedidoId);
+  assert.equal(acomp.tipo, "retirada");
+  assert.equal(acomp.enderecoRetirada, ENDERECO_RESTAURANTE); // endereço do restaurante: público, é onde busca
+  assert.ok(!JSON.stringify(acomp).includes("Rua Secreta"), "endereço do cliente não pode vazar");
+  assert.equal(banco.ler(`clientes/cli1/pedidos/${r.corpo.pedidoId}`).tipo, "retirada");
+  // Conta no resumo igual a uma entrega, mas sem taxa e sem "frete perdoado"
+  await ate(r.corpo.pedidoId, "preparando", "saiu_para_entrega", "entregue");
+  const s = resumo();
+  assert.equal(s.entregues, 1);
+  assert.equal(s.faturamentoCentavos, 3600);
+  assert.equal(s.taxaEntregaCentavos, 0);
+  assert.equal(s.descontoEntregaCentavos, 0); // nenhum frete foi perdoado: retirada não tem taxa
+});
+
+test("retirada sem endereço do cliente no corpo é aceita; entrega sem endereço continua recusada", async () => {
+  ligarRetirada();
+  const semEndereco = corpoPedido(chaveDe(1), { tipo: "retirada", totalEsperadoCentavos: 3600 });
+  delete semEndereco.entrega;
+  const r = await chamar(criarPedido, { corpo: semEndereco, ip: "10.7.1.1", token: "cli1" });
+  assert.equal(r.codigo, 201, JSON.stringify(r.corpo));
+
+  const entregaSemEndereco = corpoPedido(chaveDe(2), { entrega: { endereco: "", referencia: "" } });
+  const recusada = await chamar(criarPedido, { corpo: entregaSemEndereco, ip: "10.7.1.2", token: "cli2" });
+  assert.equal(recusada.codigo, 400);
+  assert.equal(pedidosCriados(), 1);
+});
+
+test("retirada desligada (campo ausente ou false): 409 retirada_indisponivel e nada é gravado", async () => {
+  // semear() não grava aceitaRetirada: ausente = desligado
+  let r = await pedirRetirada(1);
+  assert.equal(r.codigo, 409);
+  assert.equal(r.corpo.codigo, "retirada_indisponivel");
+  ligarRetirada({ aceitaRetirada: false });
+  r = await pedirRetirada(2);
+  assert.equal(r.codigo, 409);
+  assert.equal(r.corpo.codigo, "retirada_indisponivel");
+  assert.equal(pedidosCriados(), 0);
+  assert.equal(resumo(), undefined);
+});
+
+test("retirada ligada mas sem endereço do restaurante: 409 (o cliente não saberia onde buscar)", async () => {
+  ligarRetirada({ endereco: "" });
+  const r = await pedirRetirada(1);
+  assert.equal(r.codigo, 409);
+  assert.equal(r.corpo.codigo, "retirada_indisponivel");
+  assert.equal(pedidosCriados(), 0);
+});
+
+test("tipo inválido é recusado (400); sem tipo no corpo grava entrega (compatibilidade)", async () => {
+  ligarRetirada();
+  const invalido = await pedirRetirada(1, { tipo: "balcao" });
+  assert.equal(invalido.codigo, 400);
+  assert.equal(pedidosCriados(), 0);
+  const id = await novoPedido(2); // corpoPedido não manda tipo
+  assert.equal(pedidoDoc(id).tipo, "entrega");
+  assert.equal(acompDoc(id).tipo, "entrega");
+  assert.equal(acompDoc(id).enderecoRetirada, undefined);
+  assert.equal(pedidoDoc(id).taxaEntregaCentavos, 500);
+});
+
+test("cupom de frete grátis na retirada: recusado no validar-cupom e no criar-pedido, sem gastar uso", async () => {
+  ligarRetirada();
+  semearCupom({ tipo: "frete_gratis", valor: 0 });
+  const itens = [{ produtoId: "p1", quantidade: 2 }, { produtoId: "p2", quantidade: 1 }];
+  const previa = await chamar(validarCupom, { corpo: { restauranteId: "r1", codigo: "promo10", itens, tipo: "retirada" } });
+  assert.equal(previa.codigo, 409);
+  assert.equal(previa.corpo.codigo, "cupom_invalido");
+  assert.match(previa.corpo.erro, /frete grátis/);
+  const pedido = await pedirRetirada(1, { cupom: "promo10" });
+  assert.equal(pedido.codigo, 409);
+  assert.equal(pedido.corpo.codigo, "cupom_invalido");
+  assert.equal(pedido.corpo.erro, previa.corpo.erro); // mesma mensagem nos dois caminhos
+  assert.equal(usos(), 0);
+  assert.equal(pedidosCriados(), 0);
+  // Na entrega o mesmo cupom continua valendo
+  const entrega = await comCupom(2, {}, 3600);
+  assert.equal(entrega.codigo, 201, JSON.stringify(entrega.corpo));
+  assert.equal(usos(), 1);
+});
+
+test("cupom percentual na retirada funciona (desconto sobre os produtos, taxa zero)", async () => {
+  ligarRetirada();
+  semearCupom();
+  const itens = [{ produtoId: "p1", quantidade: 2 }, { produtoId: "p2", quantidade: 1 }];
+  const previa = await chamar(validarCupom, { corpo: { restauranteId: "r1", codigo: "promo10", itens, tipo: "retirada" } });
+  assert.equal(previa.codigo, 200, JSON.stringify(previa.corpo));
+  assert.equal(previa.corpo.descontoCentavos, 360);
+  assert.equal(previa.corpo.taxaCentavos, 0);
+  assert.equal(previa.corpo.totalCentavos, 3240);
+  const r = await pedirRetirada(1, { cupom: "promo10", totalEsperadoCentavos: 3240 });
+  assert.equal(r.codigo, 201, JSON.stringify(r.corpo));
+  assert.equal(pedidoDoc(r.corpo.pedidoId).descontoCentavos, 360);
+  assert.equal(usos(), 1);
+});
+
+test("validar-cupom: tipo inválido (400) e retirada desligada (409) não mostram total que o pedido recusaria", async () => {
+  semearCupom();
+  const itens = [{ produtoId: "p1", quantidade: 1 }];
+  const invalido = await chamar(validarCupom, { corpo: { restauranteId: "r1", codigo: "promo10", itens, tipo: "balcao" } });
+  assert.equal(invalido.codigo, 400);
+  const desligada = await chamar(validarCupom, { corpo: { restauranteId: "r1", codigo: "promo10", itens, tipo: "retirada" } });
+  assert.equal(desligada.codigo, 409);
+  assert.equal(desligada.corpo.codigo, "retirada_indisponivel");
+  assert.equal(usos(), 0);
+});
+
+test("reenvio com a mesma chave mudando só o tipo é recusado (o tipo entra na assinatura)", async () => {
+  ligarRetirada();
+  const semTotal = { totalEsperadoCentavos: undefined };
+  const a = await chamar(criarPedido, { corpo: corpoPedido(chaveDe(1), semTotal), ip: "10.7.2.1", token: "cli1" });
+  assert.equal(a.codigo, 201, JSON.stringify(a.corpo));
+  const b = await chamar(criarPedido, {
+    corpo: corpoPedido(chaveDe(1), { ...semTotal, tipo: "retirada", entrega: { endereco: "", referencia: "" } }),
+    ip: "10.7.2.1", token: "cli1"
+  });
+  assert.equal(b.codigo, 409);
+  assert.equal(b.corpo.codigo, "reenvio_diferente");
+  assert.equal(pedidoDoc(a.corpo.pedidoId).tipo, "entrega"); // o pedido original continua como estava
+  assert.equal(pedidosCriados(), 1);
+});
+
+test("troco na retirada é conferido contra o total SEM taxa", async () => {
+  ligarRetirada();
+  const pouco = await pedirRetirada(1, { pagamento: { forma: "dinheiro", trocoParaCentavos: 3500 } });
+  assert.equal(pouco.codigo, 400); // 35,00 < 36,00 mesmo sem taxa
+  assert.match(pouco.corpo.erro, /troco/);
+  const certo = await pedirRetirada(2, { pagamento: { forma: "dinheiro", trocoParaCentavos: 4000 } });
+  assert.equal(certo.codigo, 201, JSON.stringify(certo.corpo));
+  assert.equal(pedidoDoc(certo.corpo.pedidoId).pagamento.trocoParaCentavos, 4000);
+});
+
+test("primeiro acesso com retirada: grava endereço e chave; ligada sem endereço é recusada", async () => {
+  banco.limparTudo();
+  const semEndereco = await chamar(instalar, { token: "ana", corpo: dadosRestaurante({ aceitaRetirada: true }) });
+  assert.equal(semEndereco.codigo, 400);
+  assert.match(semEndereco.corpo.erro, /retirada/);
+  assert.equal(banco.ler("config/gestor"), undefined); // nada foi criado
+  const r = await chamar(instalar, { token: "ana", corpo: dadosRestaurante({ aceitaRetirada: true, endereco: ENDERECO_RESTAURANTE }) });
+  assert.equal(r.codigo, 201, JSON.stringify(r.corpo));
+  const rest = banco.ler(`restaurantes/${r.corpo.restauranteId}`);
+  assert.equal(rest.aceitaRetirada, true);
+  assert.equal(rest.endereco, ENDERECO_RESTAURANTE);
+});
+
+test("primeiro acesso sem falar de retirada: nasce desligada e sem endereço", async () => {
+  banco.limparTudo();
+  const r = await chamar(instalar, { token: "ana", corpo: dadosRestaurante() });
+  assert.equal(r.codigo, 201, JSON.stringify(r.corpo));
+  const rest = banco.ler(`restaurantes/${r.corpo.restauranteId}`);
+  assert.equal(rest.aceitaRetirada, false);
+  assert.equal(rest.endereco, "");
 });

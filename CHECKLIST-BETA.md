@@ -11,6 +11,7 @@ Marque cada item no celular. Só começa a semana real quando as partes 1 a 4 es
 - [ ] Firebase Authentication → Sign-in method → **Google** está **ativado** (sem isso o cliente não consegue entrar nem pedir).
 - [ ] Primeiro acesso feito em `/painel` (Google + cadastro do restaurante): o restaurante e o dono existem, e o banco e as regras foram criados/publicados (a tela avisa se faltou algo no Console).
 - [ ] Cardápio real cadastrado: categorias, todos os produtos, preços, **taxa de entrega** e **horário**.
+- [ ] **Retirada no balcão** (se for usar): em `/painel` → Configurações, preencher o **endereço do restaurante** e marcar **"Aceita retirada no balcão"**. Se o primeiro acesso foi feito antes desta versão, **publicar as regras novas** do `firestore.rules` no Firebase Console (Firestore → Regras) antes de salvar, senão o salvamento falha.
 - [ ] Restaurante aberto e dentro do horário.
 
 ## 2. Teste completo no celular (15 minutos)
@@ -28,6 +29,9 @@ Use dois aparelhos, ou o mesmo com a janela anônima para o cliente.
 - [ ] Painel: o pedido aparece em até alguns segundos, com aviso na tela e **som repetido** (3 bipes a cada 5 segundos) enquanto estiver "novo"; ao **Aceitar**, o som para.
 - [ ] Painel: ao abrir/recarregar, o botão mostra **"🔇 Som desligado — toque para ativar"**; tocar nele apita uma vez e vira **"🔊 Som ativado"**. Repetir abrindo o painel já com um pedido novo esperando: ao ativar o som, o alerta toca. No iPhone, bloquear e desbloquear a tela com o painel aberto → se o som cair, o botão volta a pedir ativação.
 - [ ] Painel: avançar **Aceitar → Saiu para entrega → Entregue**. O cliente vê cada mudança sem recarregar.
+- [ ] **Retirada:** cliente escolhe **Retirada no balcão** no carrinho → total sem taxa, sem pedir endereço, pagamento "na retirada" e endereço do restaurante na tela. No painel o pedido mostra **"🏪 RETIRADA no balcão"** (conferir também no **Imprimir**); avançar **Aceitar → Pronto para retirar → Marcar como retirado** e conferir o acompanhamento do cliente ("Pronto! Busque em ..."). Lembrar: o cliente **não recebe push de "pronto"** — ele vê no acompanhamento ou o dono avisa pelo WhatsApp do pedido.
+- [ ] **Retirada + cupom:** aplicar cupom de frete grátis, trocar para retirada → o cupom é removido com aviso e o uso não é gasto; cupom de porcentagem continua valendo na retirada. Trocar de volta para entrega → total com taxa de novo.
+- [ ] **Retirada desligada no meio:** com retirada escolhida no carrinho, desmarcar "Aceita retirada" no painel e recarregar o carrinho → volta para entrega com aviso e o endereço digitado continua lá.
 - [ ] Painel: **cancelar** um pedido com motivo → o cliente vê o motivo.
 - [ ] Painel: botão **Imprimir** → sai só aquele pedido, em uma página.
 - [ ] Cliente: abrir o carrinho com o restaurante **fechado** (desmarque "Aceitando pedidos agora") → não deixa enviar.

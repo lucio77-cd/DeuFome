@@ -1,6 +1,7 @@
 // Deu Fome — acompanhamento do pedido pelo cliente, em tempo real. Endereço: /pedido?r=RESTAURANTE&p=PEDIDO
 // O endereço do pedido tem um código aleatório: guarde o link para voltar a ele.
-// Lê restaurantes/{r}/acompanhamento/{p}: versão pública do pedido, SEM telefone, endereço nem observação.
+// Lê restaurantes/{r}/acompanhamento/{p}: versão pública do pedido, SEM telefone, endereço do cliente nem observação.
+// Na retirada, o acompanhamento traz o endereço do RESTAURANTE (enderecoRetirada), que é público.
 // (O pedido completo, em "pedidos", só o restaurante lê. Veja firestore.rules.)
 import { db } from "./firebase-config.js";
 // Cancelamento: o cliente cancela pelo servidor (/api/cancelar-pedido) usando o código secreto do pedido.
@@ -27,6 +28,19 @@ const DESCRICAO = {
 };
 
 const FORMAS = { dinheiro: "Dinheiro na entrega", cartao: "Cartão na entrega (maquininha)", pix: "Pix na entrega" };
+const FORMAS_RETIRADA = { dinheiro: "Dinheiro na retirada", cartao: "Cartão na retirada (maquininha)", pix: "Pix na retirada" };
+
+// Retirada no balcão: mesmos status internos, textos de quem busca. Pedido antigo sem "tipo" é entrega.
+const ETAPAS_RETIRADA = [
+  [STATUS_PEDIDO.NOVO, "Pedido recebido"],
+  [STATUS_PEDIDO.PREPARANDO, "Em preparo"],
+  [STATUS_PEDIDO.SAIU, "Pronto para retirar"],
+  [STATUS_PEDIDO.ENTREGUE, "Retirado"]
+];
+const ROTULO_RETIRADA = {
+  novo: "Novo", preparando: "Preparando", saiu_para_entrega: "Pronto para retirar",
+  entregue: "Retirado", cancelado: "Cancelado"
+};
 
 function aviso(texto) {
   conteudo.replaceChildren(
@@ -42,14 +56,26 @@ function linha(rotulo, valor, classe = "") {
 
 function desenhar(p) {
   const status = p.status;
+  const retirada = p.tipo === "retirada";
+  const etapas = retirada ? ETAPAS_RETIRADA : ETAPAS;
   const cancelado = status === STATUS_PEDIDO.CANCELADO;
-  const indice = ETAPAS.findIndex((e) => e[0] === status);
+  const indice = etapas.findIndex((e) => e[0] === status);
+  const descricao = retirada
+    ? {
+        novo: DESCRICAO.novo,
+        preparando: DESCRICAO.preparando,
+        // O cliente não recebe push de "pronto": ele vê aqui (ou o restaurante avisa pelo WhatsApp)
+        saiu_para_entrega: p.enderecoRetirada ? `Pronto! Busque em ${p.enderecoRetirada}.` : "Pronto! Pode buscar no balcão do restaurante.",
+        entregue: "Pedido retirado. Bom apetite!",
+        cancelado: DESCRICAO.cancelado
+      }
+    : DESCRICAO;
   document.title = `Pedido #${p.numero} — Deu Fome`;
 
   const topo = criar("section", { class: "card status-pedido" },
     criar("p", { class: "sobretitulo-cliente", texto: `${p.restauranteNome || "Restaurante"} · Pedido #${p.numero}` }),
-    criar("p", { class: "status-grande", texto: ROTULO_STATUS[status] || status }),
-    criar("p", { class: "texto-suave", texto: DESCRICAO[status] || "" }));
+    criar("p", { class: "status-grande", texto: (retirada ? ROTULO_RETIRADA : ROTULO_STATUS)[status] || status }),
+    criar("p", { class: "texto-suave", texto: descricao[status] || "" }));
   if (cancelado && p.motivoCancelamento) {
     topo.append(criar("p", { class: "pedido-motivo", texto: `Motivo: ${p.motivoCancelamento}` }));
   } else if (p.cancelamentoSolicitado === true && status === STATUS_PEDIDO.PREPARANDO) {
@@ -58,7 +84,7 @@ function desenhar(p) {
   }
   if (!cancelado) {
     topo.append(criar("ol", { class: "etapas" },
-      ...ETAPAS.map(([, rotulo], i) => criar("li", {
+      ...etapas.map(([, rotulo], i) => criar("li", {
         class: "etapa" + (i < indice ? " feita" : i === indice ? " atual" : ""), texto: rotulo
       }))));
   }
@@ -76,19 +102,21 @@ function desenhar(p) {
     resumo.append(linha(p.cupomCodigo ? `Desconto (${p.cupomCodigo})` : "Desconto", `− ${formatarMoeda(descontoCupom)}`));
   }
   if (descontoPontos > 0) resumo.append(linha("Pontos de indicação", `− ${formatarMoeda(descontoPontos)}`));
-  resumo.append(
-    linha("Entrega", p.taxaEntregaCentavos > 0 ? formatarMoeda(p.taxaEntregaCentavos) : (p.taxaOriginalCentavos > 0 && p.cupomCodigo ? `Grátis (${p.cupomCodigo})` : "Grátis")),
-    linha("Total", formatarMoeda(p.totalCentavos), "total"));
+  resumo.append(retirada
+    ? linha("Retirada", "Grátis")
+    : linha("Entrega", p.taxaEntregaCentavos > 0 ? formatarMoeda(p.taxaEntregaCentavos) : (p.taxaOriginalCentavos > 0 && p.cupomCodigo ? `Grátis (${p.cupomCodigo})` : "Grátis")));
+  resumo.append(linha("Total", formatarMoeda(p.totalCentavos), "total"));
 
   // Telefone, endereço e observação ficam só no pedido completo (privado). Aqui só o primeiro nome.
   const pagamento = p.pagamento || {};
   const detalhes = criar("section", { class: "card" },
     criar("h2", { texto: "Detalhes" }),
-    linha("Pagamento", FORMAS[pagamento.forma] || "—"));
+    linha("Pagamento", (retirada ? FORMAS_RETIRADA : FORMAS)[pagamento.forma] || "—"));
   if (pagamento.forma === "dinheiro" && pagamento.trocoParaCentavos) {
     detalhes.append(linha("Troco para", formatarMoeda(pagamento.trocoParaCentavos)));
   }
-  if (p.primeiroNome) detalhes.append(linha("Entregar para", p.primeiroNome));
+  if (retirada && p.enderecoRetirada) detalhes.append(linha("Buscar em", p.enderecoRetirada));
+  if (p.primeiroNome) detalhes.append(linha(retirada ? "Retirar em nome de" : "Entregar para", p.primeiroNome));
   detalhes.append(linha("Enviado em", formatarDataHora(p.criadoEm)));
 
   const blocos = [topo, resumo, detalhes];

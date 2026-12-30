@@ -40,6 +40,8 @@
           <div class="campo"><label for="cadAbertura">Abre às</label><input id="cadAbertura" type="time" value="09:00" required></div>
           <div class="campo"><label for="cadFechamento">Fecha às</label><input id="cadFechamento" type="time" value="22:00" required></div>
         </div>
+        <div class="campo"><label for="cadEndereco">Endereço do restaurante (para retirada)</label><input id="cadEndereco" maxlength="160" placeholder="Rua, número, bairro"></div>
+        <label class="check-linha"><input id="cadAceitaRetirada" type="checkbox"> Aceita retirada no balcão</label>
         <button class="btn btn-bloco" type="submit">Cadastrar restaurante</button>
         <p id="cadastroAviso" class="mensagem aviso oculto" aria-live="polite"></p>
       </form>
@@ -57,6 +59,8 @@
             <div class="campo"><label for="fechamento">Fecha às</label><input id="fechamento" type="time" required></div>
           </div>
           <p id="dicaHorario" class="texto-suave" aria-live="polite"></p>
+          <div class="campo"><label for="enderecoRestaurante">Endereço do restaurante (para retirada)</label><input id="enderecoRestaurante" maxlength="160" placeholder="Rua, número, bairro"></div>
+          <label class="check-linha"><input id="aceitaRetirada" type="checkbox"> Aceita retirada no balcão</label>
           <label class="check-linha"><input id="aberto" type="checkbox"> Aceitando pedidos agora (desmarque para pausar tudo)</label>
           <button class="btn btn-bloco" type="submit">Salvar configurações</button>
         </form>

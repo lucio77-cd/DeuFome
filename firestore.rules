@@ -64,7 +64,13 @@ service cloud.firestore {
         && data.taxaEntregaCentavos is int && data.taxaEntregaCentavos >= 0 && data.taxaEntregaCentavos <= 100000
         && validHora(data.horarioAbertura)
         && validHora(data.horarioFechamento)
-        && data.aberto is bool;
+        && data.aberto is bool
+        // Retirada no balcão: restaurantes antigos não têm os campos (ausente = desligado).
+        // Se presentes, valida o tipo; ligada, exige o endereço do restaurante para o cliente buscar.
+        && (!('aceitaRetirada' in data) || data.aceitaRetirada is bool)
+        && (!('endereco' in data) || (data.endereco is string && data.endereco.size() <= 160))
+        && (!(('aceitaRetirada' in data) && data.aceitaRetirada == true)
+          || (('endereco' in data) && data.endereco is string && data.endereco.size() >= 5));
     }
 
     function validCategoryFields(data) {
@@ -148,7 +154,7 @@ service cloud.firestore {
       // O gestor só altera os campos de configuração, validados ("ativo" não muda pelo navegador)
       allow update: if isGestor()
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['nome', 'taxaEntregaCentavos', 'horarioAbertura', 'horarioFechamento', 'aberto', 'atualizadoEm'])
+          .hasOnly(['nome', 'taxaEntregaCentavos', 'horarioAbertura', 'horarioFechamento', 'aberto', 'endereco', 'aceitaRetirada', 'atualizadoEm'])
         && validRestaurantData(request.resource.data)
         && request.resource.data.atualizadoEm == request.time;
       // Restaurante nunca é apagado pelo app: desative em vez de excluir (apagar só pelo Console)

@@ -132,8 +132,15 @@ async function criarPedido(db, corpo, ip, clienteUid) {
   if (telefone.length !== 10 && telefone.length !== 11) {
     throw new ErroPedido(400, "Telefone inválido. Informe o DDD e o número.");
   }
-  const endereco = texto(entrega.endereco, "endereço", 5, 160);
-  const referencia = texto(entrega.referencia, "referência", 0, 80);
+  // Tipo do pedido: "entrega" (padrão, inclusive páginas antigas em cache) ou "retirada" no balcão.
+  // Os status internos não mudam; o tipo só muda taxa, endereço e os textos das telas.
+  const tipoPedido = corpo.tipo == null ? "entrega" : String(corpo.tipo);
+  if (tipoPedido !== "entrega" && tipoPedido !== "retirada") throw new ErroPedido(400, "Tipo de pedido inválido.");
+  const retirada = tipoPedido === "retirada";
+  // Na retirada o endereço do cliente não é exigido nem gravado, mesmo se o navegador mandar um
+  // (página antiga em cache ou cliente trocando de opção): o pedido guarda vazio.
+  const endereco = retirada ? "" : texto(entrega.endereco, "endereço", 5, 160);
+  const referencia = retirada ? "" : texto(entrega.referencia, "referência", 0, 80);
   const observacao = texto(corpo.observacao, "observação", 0, 200);
 
   const forma = String(pagamento.forma || "");
@@ -165,7 +172,7 @@ async function criarPedido(db, corpo, ip, clienteUid) {
   // o pedido antigo como se fosse o novo (o navegador já troca a chave, isto é a defesa do servidor).
   const assinatura = hash(JSON.stringify([
     restauranteId, [...quantidades.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)),
-    nome, telefone, endereco, referencia, observacao, forma, trocoPara, codigoCupom, totalEsperado, consentimento, analise,
+    nome, telefone, tipoPedido, endereco, referencia, observacao, forma, trocoPara, codigoCupom, totalEsperado, consentimento, analise,
     codigoIndicacao, usarPontos
   ]));
 
@@ -217,6 +224,14 @@ async function criarPedido(db, corpo, ip, clienteUid) {
     const rest = restSnap.data();
     if (rest.aberto !== true || !dentroDoHorario(rest.horarioAbertura, rest.horarioFechamento)) {
       throw new ErroPedido(409, "O restaurante está fechado no momento.", { codigo: "fechado" });
+    }
+    // Retirada só com a chave ligada no painel E endereço do restaurante cadastrado (o cliente
+    // precisa saber onde buscar). Desligou no meio do caminho: o cliente escolhe entrega e reenvia.
+    const enderecoRetirada = retirada ? String(rest.endereco || "").replace(/\s+/g, " ").trim() : "";
+    if (retirada && (rest.aceitaRetirada !== true || !enderecoRetirada)) {
+      throw new ErroPedido(409, "Este restaurante não está aceitando retirada no balcão no momento. Escolha entrega para continuar.", {
+        codigo: "retirada_indisponivel"
+      });
     }
 
     // ----- Proteção contra abuso -----
@@ -288,7 +303,10 @@ async function criarPedido(db, corpo, ip, clienteUid) {
     const custoTotalMicro = custoCompleto
       ? itens.reduce((soma, i) => soma + i.custoUnitarioMicro * i.quantidade, 0) : null;
     const subtotal = itens.reduce((soma, i) => soma + i.subtotalCentavos, 0);
-    const taxaOriginal = Number.isInteger(rest.taxaEntregaCentavos) ? rest.taxaEntregaCentavos : 0;
+    // Na retirada a taxa é zero — inclusive a "original": guardar a taxa de entrega aqui faria o
+    // resumo contar um frete grátis que ninguém deu (descontoEntrega = original − cobrada) e o
+    // painel mostraria "frete grátis" num pedido que nunca teve entrega.
+    const taxaOriginal = retirada ? 0 : (Number.isInteger(rest.taxaEntregaCentavos) ? rest.taxaEntregaCentavos : 0);
 
     // Cupom: validado AQUI, dentro da transação, com o contador de usos lido no mesmo instante.
     // Dois pedidos simultâneos com o último uso: o Firestore repete o segundo, que então vê o limite
@@ -298,7 +316,7 @@ async function criarPedido(db, corpo, ip, clienteUid) {
     let cupomUsado = null;
     if (cupomRef) {
       const av = avaliarCupom(cupomSnap.exists ? cupomSnap.data() : null,
-        { subtotalCentavos: subtotal, taxaCentavos: taxaOriginal, agora });
+        { subtotalCentavos: subtotal, taxaCentavos: taxaOriginal, agora, tipoPedido });
       if (!av.ok) throw new ErroPedido(409, av.motivo, { codigo: "cupom_invalido" });
       desconto = av.descontoCentavos;
       taxa = av.taxaFinalCentavos;
@@ -371,6 +389,8 @@ async function criarPedido(db, corpo, ip, clienteUid) {
     const resumoDia = diaSP(criadoEmData);
     t.create(pedidoRef, {
       numero,
+      tipo: tipoPedido,                 // "entrega" ou "retirada" (pedidos antigos, sem o campo, são entrega)
+      ...(retirada ? { enderecoRetirada } : {}), // onde o cliente busca (endereço do restaurante, público)
       status: "novo",
       restauranteId,
       restauranteNome: rest.nome,
@@ -382,11 +402,11 @@ async function criarPedido(db, corpo, ip, clienteUid) {
       pontosUsados: descontoPontos,     // 1 ponto = 1 centavo; voltam ao saldo se o pedido for cancelado
       indicacao,                        // { indicadorUid, codigo, pontos, limite, status } ou null
       taxaOriginalCentavos: taxaOriginal,
-      taxaEntregaCentavos: taxa,        // taxa cobrada (0 com frete grátis)
+      taxaEntregaCentavos: taxa,        // taxa cobrada (0 com frete grátis ou na retirada)
       cupom: cupomUsado,                // { codigo, tipo, valor } ou null
       totalCentavos: total,
       cliente: { nome, telefone },
-      entrega: { endereco, referencia },
+      entrega: { endereco, referencia }, // na retirada, os dois vazios: nada do endereço do cliente é gravado
       observacao,
       pagamento: { forma, trocoParaCentavos: trocoPara },
       custoCompleto,
@@ -403,12 +423,14 @@ async function criarPedido(db, corpo, ip, clienteUid) {
     });
     gravarResumo(t, restRef, { resumoContado: true, resumoDia }, { tipo: "criado" }, criadoEmData);
     t.create(indiceRef, {
-      restauranteId, restauranteNome: rest.nome, numero, totalCentavos: total, criadoEm: FieldValue.serverTimestamp()
+      restauranteId, restauranteNome: rest.nome, numero, tipo: tipoPedido, totalCentavos: total, criadoEm: FieldValue.serverTimestamp()
     });
 
     // Acompanhamento público: sem telefone, sem endereço, sem observação
     t.create(acompRef, {
       numero,
+      tipo: tipoPedido,
+      ...(retirada ? { enderecoRetirada } : {}), // endereço do RESTAURANTE (público): é onde o cliente busca
       status: "novo",
       restauranteNome: rest.nome,
       primeiroNome: nome.split(" ")[0].slice(0, 30),

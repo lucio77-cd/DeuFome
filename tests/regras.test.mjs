@@ -306,3 +306,34 @@ test("o dono muda só a configuração do restaurante (não o campo ativo)", asy
   await assertFails(updateDoc(ref, { ...ok, ativo: false }));
   await assertFails(updateDoc(doc(como(DONO_B), "restaurantes", REST_A), ok));
 });
+
+// ---------- Retirada no balcão (endereco + aceitaRetirada nas configurações) ----------
+test("retirada: o dono grava endereço e chave; outra conta e anônimo não; tipos errados são negados", async () => {
+  const ref = (db) => doc(db, "restaurantes", REST_A);
+  const ok = {
+    nome: "Lanchonete", taxaEntregaCentavos: 500, horarioAbertura: "10:00", horarioFechamento: "22:00",
+    aberto: true, endereco: "Rua do Comércio, 123, Centro", aceitaRetirada: true, atualizadoEm: serverTimestamp()
+  };
+  await assertSucceeds(updateDoc(ref(como(DONO_A)), ok));
+  await assertSucceeds(updateDoc(ref(como(DONO_A)), { ...ok, aceitaRetirada: false })); // desligar também pode
+  await assertFails(updateDoc(ref(como(DONO_B)), ok));  // outra conta
+  await assertFails(updateDoc(ref(anonimo()), ok));
+  await assertFails(updateDoc(ref(como(DONO_A)), { ...ok, aceitaRetirada: "sim" }));   // tipo errado
+  await assertFails(updateDoc(ref(como(DONO_A)), { ...ok, endereco: 123 }));           // tipo errado
+  await assertFails(updateDoc(ref(como(DONO_A)), { ...ok, endereco: "x".repeat(161) })); // longo demais
+});
+
+test("retirada ligada exige endereço do restaurante; restaurante antigo sem os campos continua salvando", async () => {
+  const ref = doc(como(DONO_A), "restaurantes", REST_A);
+  const base = {
+    nome: "Lanchonete", taxaEntregaCentavos: 500, horarioAbertura: "10:00", horarioFechamento: "22:00",
+    aberto: true, atualizadoEm: serverTimestamp()
+  };
+  // Documento semeado sem endereco/aceitaRetirada (restaurante antigo): salvar a configuração continua valendo
+  await assertSucceeds(updateDoc(ref, base));
+  // Ligar a retirada sem endereço (ou com endereço curto demais) é negado: o cliente não saberia onde buscar
+  await assertFails(updateDoc(ref, { ...base, aceitaRetirada: true }));
+  await assertFails(updateDoc(ref, { ...base, aceitaRetirada: true, endereco: "" }));
+  await assertFails(updateDoc(ref, { ...base, aceitaRetirada: true, endereco: "Rua" }));
+  await assertSucceeds(updateDoc(ref, { ...base, aceitaRetirada: true, endereco: "Rua A, 10" }));
+});

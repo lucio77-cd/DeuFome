@@ -13,11 +13,21 @@ const lista = $("#lista");
 const listaHistorico = $("#listaHistorico");
 const FUSO = "America/Sao_Paulo";
 
-// Próximo passo de cada status (cancelar é um botão à parte)
+// Próximo passo de cada status (cancelar é um botão à parte). Os status internos são os mesmos
+// na retirada; só os textos mudam (o cliente busca no balcão em vez de receber em casa).
 const PROXIMO = {
   novo: { status: STATUS_PEDIDO.PREPARANDO, rotulo: "Aceitar e preparar" },
   preparando: { status: STATUS_PEDIDO.SAIU, rotulo: "Saiu para entrega" },
   saiu_para_entrega: { status: STATUS_PEDIDO.ENTREGUE, rotulo: "Marcar como entregue" }
+};
+const PROXIMO_RETIRADA = {
+  novo: { status: STATUS_PEDIDO.PREPARANDO, rotulo: "Aceitar e preparar" },
+  preparando: { status: STATUS_PEDIDO.SAIU, rotulo: "Pronto para retirar" },
+  saiu_para_entrega: { status: STATUS_PEDIDO.ENTREGUE, rotulo: "Marcar como retirado" }
+};
+const ROTULO_RETIRADA = {
+  novo: "Novo", preparando: "Preparando", saiu_para_entrega: "Pronto p/ retirar",
+  entregue: "Retirado", cancelado: "Cancelado"
 };
 const EM_ANDAMENTO = [STATUS_PEDIDO.NOVO, STATUS_PEDIDO.PREPARANDO, STATUS_PEDIDO.SAIU];
 const SELO = { novo: "selo-aviso", preparando: "", saiu_para_entrega: "", entregue: "selo-ok", cancelado: "selo-erro" };
@@ -188,7 +198,8 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) atua
 const milissegundos = (p) => (p.criadoEm && typeof p.criadoEm.toMillis === "function" ? p.criadoEm.toMillis() : 0);
 
 function cartao(p) {
-  const proximo = PROXIMO[p.status];
+  const retirada = p.tipo === "retirada"; // pedido antigo, sem o campo, é entrega
+  const proximo = (retirada ? PROXIMO_RETIRADA : PROXIMO)[p.status];
   const itens = Array.isArray(p.itens) ? p.itens : [];
   const cliente = p.cliente || {};
   const entrega = p.entrega || {};
@@ -201,14 +212,16 @@ function cartao(p) {
   return criar("article", { class: "card pedido-cartao" + (p.status === STATUS_PEDIDO.NOVO ? " pedido-novo" : "") },
     criar("div", { class: "pedido-cabecalho" },
       criar("strong", { texto: `Pedido #${p.numero ?? "?"}` }),
-      criar("span", { class: `selo ${SELO[p.status] || ""}`.trim(), texto: ROTULO_STATUS[p.status] || p.status })),
+      criar("span", { class: `selo ${SELO[p.status] || ""}`.trim(), texto: (retirada ? ROTULO_RETIRADA : ROTULO_STATUS)[p.status] || p.status })),
     criar("small", { class: "texto-suave", texto: formatarDataHora(p.criadoEm) }),
+    retirada ? criar("p", { class: "pedido-retirada", texto: "🏪 RETIRADA no balcão" }) : "",
     pediuCancelar ? criar("p", { class: "mensagem erro", texto: "⚠️ O cliente pediu o cancelamento deste pedido." }) : "",
     criar("p", {},
       criar("strong", { texto: cliente.nome || "Cliente" }), " · ",
       criar("a", { href: `tel:${telefone}`, texto: formatarTelefone(telefone) }), " · ",
       criar("a", { href: `https://wa.me/55${telefone}`, target: "_blank", rel: "noopener", texto: "WhatsApp" })),
-    criar("p", { texto: `📍 ${entrega.endereco || ""}${entrega.referencia ? ` — ${entrega.referencia}` : ""}` }),
+    // Na retirada não há endereço do cliente (o servidor nem grava): nada de linha vazia com 📍
+    retirada ? "" : criar("p", { texto: `📍 ${entrega.endereco || ""}${entrega.referencia ? ` — ${entrega.referencia}` : ""}` }),
     criar("ul", { class: "pedido-itens" },
       ...itens.map((i) => criar("li", { texto: `${i.quantidade}× ${i.nome} — ${formatarMoeda(i.subtotalCentavos)}` }))),
     p.observacao ? criar("p", { class: "mensagem aviso", texto: `Obs.: ${p.observacao}` }) : "",
@@ -217,8 +230,10 @@ function cartao(p) {
     p.descontoPontosCentavos > 0
       ? criar("p", { class: "pedido-cupom", texto: `⭐ Pontos de indicação: − ${formatarMoeda(p.descontoPontosCentavos)}` }) : "",
     p.indicacao && p.indicacao.status === "pendente"
-      ? criar("p", { class: "pedido-cupom", texto: "🤝 Primeiro pedido por indicação: quem indicou ganha os pontos quando você marcar como entregue." }) : "",
-    criar("p", { texto: `Entrega: ${formatarMoeda(p.taxaEntregaCentavos)} · Total: ${formatarMoeda(p.totalCentavos)}` }),
+      ? criar("p", { class: "pedido-cupom", texto: "🤝 Primeiro pedido por indicação: quem indicou ganha os pontos quando você marcar como entregue/retirado." }) : "",
+    criar("p", { texto: retirada
+      ? `Retirada: grátis · Total: ${formatarMoeda(p.totalCentavos)}`
+      : `Entrega: ${formatarMoeda(p.taxaEntregaCentavos)} · Total: ${formatarMoeda(p.totalCentavos)}` }),
     criar("p", { texto: `💳 ${FORMAS[pagamento.forma] || "—"}${troco}` }),
     p.status === STATUS_PEDIDO.CANCELADO && p.motivoCancelamento
       ? criar("p", { class: "pedido-motivo", texto: `Motivo do cancelamento: ${p.motivoCancelamento}` }) : "",

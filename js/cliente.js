@@ -41,7 +41,10 @@ export function statusRestaurante(r, agora = new Date()) {
 
 export function textoTaxa(r) {
   const taxa = Number(r.taxaEntregaCentavos || 0);
-  return taxa > 0 ? `Entrega ${formatarMoeda(taxa)}` : "Entrega grátis";
+  const entrega = taxa > 0 ? `Entrega ${formatarMoeda(taxa)}` : "Entrega grátis";
+  // Retirada só é anunciada com a chave ligada e o endereço cadastrado (igual ao servidor)
+  const retirada = r.aceitaRetirada === true && String(r.endereco || "").trim() ? " · Retirada grátis" : "";
+  return entrega + retirada;
 }
 
 export function textoHorario(r) {

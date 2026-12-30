@@ -134,9 +134,13 @@ $("#cadastroForm").addEventListener("submit", (evento) => {
     const taxa = paraCentavos($("#cadTaxa").value || "0");
     if (nome.length < 2) { toast("Informe o nome do restaurante.", "erro"); return; }
     if (!Number.isInteger(taxa) || taxa < 0 || taxa > TAXA_MAXIMA) { toast("Taxa de entrega inválida (de R$ 0,00 a R$ 1.000,00).", "erro"); return; }
+    const endereco = $("#cadEndereco").value.trim();
+    const aceitaRetirada = $("#cadAceitaRetirada").checked;
+    if (aceitaRetirada && endereco.length < 5) { toast("Para aceitar retirada no balcão, informe o endereço do restaurante (rua, número, bairro).", "erro"); return; }
     try {
       const resposta = await chamarApi("/api/instalar", {
-        nome, taxaEntregaCentavos: taxa, horarioAbertura: $("#cadAbertura").value, horarioFechamento: $("#cadFechamento").value
+        nome, taxaEntregaCentavos: taxa, horarioAbertura: $("#cadAbertura").value, horarioFechamento: $("#cadFechamento").value,
+        endereco, aceitaRetirada
       }, await user.getIdToken());
       toast(resposta.regrasPublicadas ? "Restaurante cadastrado!" : "Restaurante cadastrado. Falta publicar as regras (veja o aviso).");
       $("#cadastroRestaurante").classList.add("oculto");
@@ -181,6 +185,8 @@ async function carregarPainel(minha) {
     $("#abertura").value = dados.horarioAbertura || "09:00";
     $("#fechamento").value = dados.horarioFechamento || "22:00";
     $("#aberto").checked = dados.aberto === true;
+    $("#enderecoRestaurante").value = dados.endereco || ""; // restaurantes antigos podem não ter o campo
+    $("#aceitaRetirada").checked = dados.aceitaRetirada === true;
     atualizarDicaHorario();
 
     categorias = cats.docs.map((item) => ({ id: item.id, ...item.data() }));
@@ -232,12 +238,20 @@ $("#configForm").addEventListener("submit", (evento) => {
     if (nome.length < 2 || nome.length > 80) throw new Error("O nome precisa ter de 2 a 80 caracteres.");
     if (taxa === null || taxa > TAXA_MAXIMA) throw new Error("Taxa de entrega inválida (de R$ 0,00 a R$ 1.000,00).");
     if (!abertura || !fechamento) throw new Error("Informe o horário de abertura e de fechamento.");
+    const endereco = $("#enderecoRestaurante").value.trim();
+    const aceitaRetirada = $("#aceitaRetirada").checked;
+    // Sem endereço o cliente não sabe onde buscar: não salva a retirada ligada (o servidor e as regras conferem de novo)
+    if (aceitaRetirada && endereco.length < 5) {
+      throw new Error("Para aceitar retirada no balcão, informe o endereço do restaurante (rua, número, bairro).");
+    }
 
     await updateDoc(doc(db, "restaurantes", id), {
       nome,
       taxaEntregaCentavos: taxa,
       horarioAbertura: abertura,
       horarioFechamento: fechamento,
+      endereco,
+      aceitaRetirada,
       aberto: $("#aberto").checked,
       atualizadoEm: serverTimestamp()
     });

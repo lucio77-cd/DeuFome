@@ -3,7 +3,7 @@
 // É só uma PRÉVIA: quem decide de verdade é /api/criar-pedido, que valida o cupom de novo e soma o uso
 // dentro da transação do pedido. O desconto é sempre calculado aqui no servidor, com preços do Firestore.
 //
-// Corpo: { restauranteId, codigo, itens: [{ produtoId, quantidade }] }
+// Corpo: { restauranteId, codigo, itens: [{ produtoId, quantidade }], tipo?: "entrega" | "retirada" }
 // Resposta 200: { ok, codigo, tipo, valor, subtotalCentavos, descontoCentavos, taxaCentavos, totalCentavos }
 // Erros: 400 (dados), 409 { codigo: "cupom_invalido" | "produto_indisponivel" }, 429 (muitas tentativas)
 
@@ -19,6 +19,9 @@ const MAX_POR_ITEM = 20;
 async function validar(db, corpo, ip) {
   const restauranteId = String(corpo.restauranteId || "");
   if (!ID_RE.test(restauranteId)) throw new ErroPedido(400, "Restaurante inválido.");
+  // Tipo do pedido: ausente = entrega (páginas antigas em cache); outro valor é erro do cliente
+  const tipoPedido = corpo.tipo == null ? "entrega" : String(corpo.tipo);
+  if (tipoPedido !== "entrega" && tipoPedido !== "retirada") throw new ErroPedido(400, "Tipo de pedido inválido.");
 
   // Conferir um cupom que vale NÃO gasta o limite de chutes: o cliente refaz esta conferência a cada + ou − no carrinho.
   const chaveChutes = "cup_" + hash(ip);
@@ -72,8 +75,13 @@ async function validar(db, corpo, ip) {
     throw new ErroPedido(409, "Alguns itens não estão mais disponíveis.", { codigo: "produto_indisponivel", produtoIds: naoDisponiveis });
   }
 
-  const taxa = Number.isInteger(rest.taxaEntregaCentavos) ? rest.taxaEntregaCentavos : 0;
-  const av = avaliarCupom(cupomSnap.exists ? cupomSnap.data() : null, { subtotalCentavos: subtotal, taxaCentavos: taxa, agora: Date.now() });
+  // Retirada: taxa zero e cupom de frete grátis recusado (mesma regra do criar-pedido, em _cupom.js).
+  // Se a retirada foi desligada, avisa já na prévia em vez de mostrar um total que o pedido vai recusar.
+  if (tipoPedido === "retirada" && !(rest.aceitaRetirada === true && String(rest.endereco || "").trim())) {
+    throw new ErroPedido(409, "Este restaurante não está aceitando retirada no balcão no momento. Escolha entrega para continuar.", { codigo: "retirada_indisponivel" });
+  }
+  const taxa = tipoPedido === "retirada" ? 0 : (Number.isInteger(rest.taxaEntregaCentavos) ? rest.taxaEntregaCentavos : 0);
+  const av = avaliarCupom(cupomSnap.exists ? cupomSnap.data() : null, { subtotalCentavos: subtotal, taxaCentavos: taxa, agora: Date.now(), tipoPedido });
   if (!av.ok) {
     await registrarFalha(); // cupom inexistente, vencido, esgotado ou abaixo do mínimo: conta como tentativa
     throw new ErroPedido(409, av.motivo, { codigo: "cupom_invalido" });

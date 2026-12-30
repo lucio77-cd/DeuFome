@@ -53,6 +53,7 @@ restaurarPedidoPendente();
 // Cupom aplicado: { codigo, subtotalCentavos (do carrinho quando foi conferido), descontoCentavos, taxaCentavos }.
 // O desconto vem do SERVIDOR (/api/validar-cupom) e é conferido de novo ao enviar o pedido.
 let cupom = null;
+let tipoPedido = "entrega";  // "entrega" ou "retirada" (só aparece se o restaurante aceita retirada)
 let versaoCupom = 0;         // descarta respostas antigas da conferência de cupom
 let usuario = null;          // conta Google do cliente (sem login não dá para enviar o pedido)
 // Pontos de indicação do cliente neste restaurante: { saldo, percentualMaximo } (só se o programa está ligado e há saldo)
@@ -66,6 +67,11 @@ function mostrarAviso(texto, tipo = "aviso") {
 function mostrarVazio() {
   $("#conteudo").classList.add("oculto");
   $("#vazio").classList.remove("oculto");
+}
+
+// Retirada disponível de verdade: chave ligada E endereço do restaurante cadastrado (igual ao servidor)
+function aceitaRetirada() {
+  return !!restaurante && restaurante.aceitaRetirada === true && String(restaurante.endereco || "").trim().length > 0;
 }
 
 // Desenha lista, totais e aviso de restaurante fechado a partir do carrinho guardado
@@ -92,10 +98,29 @@ function desenhar() {
     criar("strong", { texto: formatarMoeda(i.precoCentavos * i.quantidade) })
   )));
 
+  // Escolha entrega x retirada (só quando o restaurante aceita): sincroniza os botões e os textos.
+  // Esconder o endereço NÃO apaga o que estava digitado nem o que está salvo no aparelho.
+  const retirada = tipoPedido === "retirada" && aceitaRetirada();
+  $("#blocoTipo").classList.toggle("oculto", !aceitaRetirada());
+  $("#tipoEntrega").checked = !retirada;
+  $("#tipoRetirada").checked = retirada;
+  const avisoEndereco = $("#enderecoRetirada");
+  avisoEndereco.textContent = retirada ? `🏪 Buscar em: ${String(restaurante.endereco).trim()}` : "";
+  avisoEndereco.classList.toggle("oculto", !retirada);
+  $("#campoEndereco").classList.toggle("oculto", retirada);
+  $("#campoReferencia").classList.toggle("oculto", retirada);
+  $("#endereco").disabled = retirada;   // desabilitado não trava o envio nem perde o texto digitado
+  $("#referencia").disabled = retirada;
+  $("#tituloPagamento").textContent = retirada ? "Pagamento na retirada" : "Pagamento na entrega";
+  $("#textoFinal").textContent = retirada
+    ? "O valor final é confirmado pelo restaurante e pago na retirada."
+    : "O valor final é confirmado pelo restaurante e pago na entrega.";
+
   const subtotal = subtotalCentavos(carrinho);
-  const taxaBase = Number(restaurante.taxaEntregaCentavos || 0);
-  // O desconto de porcentagem depende do subtotal: se o carrinho mudou, tira o desconto e confere de novo
-  if (cupom && cupom.subtotalCentavos !== subtotal) {
+  const taxaBase = retirada ? 0 : Number(restaurante.taxaEntregaCentavos || 0);
+  // O desconto depende do subtotal E do tipo: trocou entrega <-> retirada, confere o cupom de novo
+  // (senão a taxa antiga fica na tela e o cupom de frete grátis continuaria "aplicado" na retirada)
+  if (cupom && (cupom.subtotalCentavos !== subtotal || cupom.tipoPedido !== tipoPedido)) {
     const codigo = cupom.codigo;
     cupom = null;
     conferirCupom(codigo);
@@ -118,7 +143,9 @@ function desenhar() {
     $("#rotuloDesconto").textContent = `Desconto (${cupom.codigo})`;
     $("#valorDesconto").textContent = `− ${formatarMoeda(desconto)}`;
   }
-  $("#taxa").textContent = taxa > 0 ? formatarMoeda(taxa) : (cupom && taxaBase > 0 ? `Grátis (${cupom.codigo})` : "Grátis");
+  $("#rotuloTaxa").textContent = retirada ? "Retirada" : "Entrega";
+  $("#taxa").textContent = retirada ? "Grátis"
+    : taxa > 0 ? formatarMoeda(taxa) : (cupom && taxaBase > 0 ? `Grátis (${cupom.codigo})` : "Grátis");
   $("#total").textContent = formatarMoeda(totalAtual);
   $("#aplicarCupom").textContent = cupom ? "Remover" : "Aplicar";
 
@@ -173,12 +200,17 @@ async function atualizarDoServidor() {
     }
     substituirItens(itens);
 
+    restaurante = { ...snapshot.data(), id: carrinho.restauranteId };
     const mensagens = [];
     if (removidos.length) mensagens.push(`Saíram do carrinho por não estarem mais disponíveis: ${removidos.join(", ")}.`);
     if (precoMudou) mensagens.push("Alguns preços mudaram. Confira o total.");
+    // A retirada foi desligada (ou o endereço sumiu) com ela escolhida: volta para entrega e avisa,
+    // em vez de deixar o cliente enviar e só descobrir na recusa do servidor.
+    if (tipoPedido === "retirada" && !aceitaRetirada()) {
+      tipoPedido = "entrega";
+      mensagens.push("A retirada no balcão não está mais disponível. Seu pedido voltou para entrega: confira o total.");
+    }
     if (mensagens.length) mostrarAviso(mensagens.join(" "));
-
-    restaurante = { ...snapshot.data(), id: carrinho.restauranteId };
     desenhar();
   } catch (erro) {
     mostrarAviso(mensagemErroFirebase(erro), "erro");
@@ -197,6 +229,7 @@ async function conferirCupom(codigoDigitado) {
   const carrinho = lerCarrinho();
   if (!restaurante || !carrinho.itens.length) return;
   const subtotalNoEnvio = subtotalCentavos(carrinho);
+  const tipoNoEnvio = tipoPedido;
   const minhaVersao = ++versaoCupom;
   mensagemCupom("Conferindo o cupom...");
   let resposta;
@@ -207,6 +240,7 @@ async function conferirCupom(codigoDigitado) {
       body: JSON.stringify({
         restauranteId: carrinho.restauranteId,
         codigo: codigoDigitado,
+        tipo: tipoNoEnvio,
         itens: carrinho.itens.map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade }))
       })
     });
@@ -223,11 +257,11 @@ async function conferirCupom(codigoDigitado) {
     cupom = null;
     desenhar();
     mensagemCupom(`${tinha ? "Cupom removido: " : ""}${dados.erro || "Não foi possível conferir o cupom."}`, "erro");
-    if (dados.codigo === "produto_indisponivel") atualizarDoServidor();
+    if (dados.codigo === "produto_indisponivel" || dados.codigo === "retirada_indisponivel") atualizarDoServidor();
     return;
   }
   cupom = {
-    codigo: dados.codigo, subtotalCentavos: subtotalNoEnvio,
+    codigo: dados.codigo, subtotalCentavos: subtotalNoEnvio, tipoPedido: tipoNoEnvio,
     descontoCentavos: Number(dados.descontoCentavos) || 0, taxaCentavos: Number(dados.taxaCentavos) || 0
   };
   $("#cupomCodigo").value = dados.codigo;
@@ -266,6 +300,14 @@ async function carregarPontos() {
   if (!infoPontos) usarPontos = false;
   redesenhar();
 }
+// Trocar entrega <-> retirada redesenha tudo (total sem/com taxa) e o desenhar() reconfere o cupom
+document.querySelectorAll('input[name="tipoPedido"]').forEach((radio) => {
+  radio.addEventListener("change", (e) => {
+    if (!e.target.checked) return;
+    tipoPedido = e.target.value === "retirada" ? "retirada" : "entrega";
+    desenhar();
+  });
+});
 $("#usarPontos").addEventListener("change", (e) => {
   usarPontos = e.target.checked;
   desenhar();
@@ -347,9 +389,10 @@ async function enviar() {
   const referencia = $("#referencia").value.trim();
   const observacao = $("#observacao").value.trim();
   const forma = $("#pagamento").value;
+  const retirada = tipoPedido === "retirada";
   if (nome.length < 2) return erroNoFormulario("Informe seu nome.");
   if (!telefoneValido(telefone)) return erroNoFormulario("Telefone inválido. Informe o DDD e o número.");
-  if (endereco.length < 5) return erroNoFormulario("Informe o endereço de entrega.");
+  if (!retirada && endereco.length < 5) return erroNoFormulario("Informe o endereço de entrega.");
 
   let trocoParaCentavos = null;
   if (forma === "dinheiro" && $("#trocoPara").value.trim()) {
@@ -369,8 +412,8 @@ async function enviar() {
   // por isso, dado diferente = código novo.
   const impressao = JSON.stringify([
     carrinho.restauranteId, carrinho.itens.map((i) => [i.produtoId, i.quantidade]),
-    nome, telefone, endereco, referencia, observacao, forma, trocoParaCentavos, cupom ? cupom.codigo : "", totalAtual, analise,
-    usarPontos, lerIndicacao()
+    nome, telefone, tipoPedido, retirada ? "" : endereco, retirada ? "" : referencia, observacao, forma, trocoParaCentavos,
+    cupom ? cupom.codigo : "", totalAtual, analise, usarPontos, lerIndicacao()
   ]);
   if (!pedidoIdPendente || impressao !== impressaoPendente) {
     pedidoIdPendente = novoPedidoId();
@@ -394,8 +437,9 @@ async function enviar() {
         chave: pedidoIdPendente, // só evita duplicar no reenvio; o código do pedido vem do servidor na resposta
         restauranteId: carrinho.restauranteId,
         itens: carrinho.itens.map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade })),
+        tipo: tipoPedido,
         cliente: { nome, telefone },
-        entrega: { endereco, referencia },
+        entrega: retirada ? { endereco: "", referencia: "" } : { endereco, referencia },
         observacao,
         pagamento: { forma, trocoParaCentavos },
         analise,
@@ -438,6 +482,10 @@ async function enviar() {
       desenhar();
       return mostrarAviso(`${dados.erro || "Os pontos não estão disponíveis."} Confira o novo total.`, "erro");
     }
+    if (dados.codigo === "retirada_indisponivel") {
+      await atualizarDoServidor(); // volta para entrega e avisa (o endereço digitado continua no formulário)
+      return mostrarAviso(dados.erro || "A retirada no balcão não está mais disponível. Confira o total com entrega.", "erro");
+    }
     if (dados.codigo === "preco_mudou" || dados.codigo === "fechado") {
       carregarPontos(); // o saldo pode ter mudado
       await atualizarDoServidor();
@@ -447,8 +495,13 @@ async function enviar() {
   }
 
   if (!dados.pedidoId) return erroNoFormulario("Resposta inesperada do servidor. Tente de novo.");
+  // Pedir retirada não apaga o endereço salvo: o próximo pedido de entrega já vem preenchido
+  const salvoAntes = lerCliente();
   salvarCliente({
-    nome, telefone, endereco, referencia, consentimentoAnalise: consentimento,
+    nome, telefone,
+    endereco: retirada ? salvoAntes.endereco : endereco,
+    referencia: retirada ? salvoAntes.referencia : referencia,
+    consentimentoAnalise: consentimento,
     bairro: consentimento ? $("#bairro").value.trim() : "", faixaEtaria: consentimento ? $("#faixaEtaria").value : "",
     comoConheceu: consentimento ? $("#comoConheceu").value : ""
   });

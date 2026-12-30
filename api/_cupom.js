@@ -8,7 +8,8 @@
 // Tipos (o restaurante escolhe; o padrão do painel é percentual):
 //   percentual   — desconto de X% sobre os produtos (1 a 100). Arredonda para baixo, em centavos.
 //   fixo         — desconto de R$ X sobre os produtos (nunca passa do valor dos produtos).
-//   frete_gratis — zera a taxa de entrega.
+//   frete_gratis — zera a taxa de entrega. Só vale para ENTREGA: na retirada a taxa já é zero,
+//                  então o cupom é recusado (não gasta uso à toa).
 // O desconto nunca incide sobre a taxa de entrega (só o frete grátis mexe nela).
 
 const TIPOS = ["percentual", "fixo", "frete_gratis"];
@@ -32,7 +33,7 @@ const reais = (centavos) => "R$ " + (centavos / 100).toLocaleString("pt-BR", { m
 // Confere o cupom contra o pedido. cupom: dados do documento (ou null se não existe).
 // Devolve { ok: true, descontoCentavos, taxaFinalCentavos, descontoEntregaCentavos, totalCentavos, cupom }
 //      ou { ok: false, motivo }.
-function avaliarCupom(cupom, { subtotalCentavos, taxaCentavos, agora }) {
+function avaliarCupom(cupom, { subtotalCentavos, taxaCentavos, agora, tipoPedido }) {
   // Cupom inexistente ou desativado têm a mesma resposta: não revela quais códigos existem
   if (!cupom || cupom.ativo !== true || !TIPOS.includes(cupom.tipo)) return { ok: false, motivo: "Cupom inválido." };
 
@@ -47,6 +48,11 @@ function avaliarCupom(cupom, { subtotalCentavos, taxaCentavos, agora }) {
   const minimo = Number.isInteger(cupom.minimoCentavos) ? cupom.minimoCentavos : 0;
   if (subtotalCentavos < minimo) {
     return { ok: false, motivo: `Este cupom vale para pedidos a partir de ${reais(minimo)} em produtos.` };
+  }
+
+  // Retirada no balcão não tem taxa: cupom de frete grátis não faz sentido (e não pode gastar um uso)
+  if (cupom.tipo === "frete_gratis" && tipoPedido === "retirada") {
+    return { ok: false, motivo: "Este cupom é de frete grátis e só vale para entrega. Na retirada você já não paga entrega: remova o cupom ou escolha entrega." };
   }
 
   let desconto = 0;
