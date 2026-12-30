@@ -3,8 +3,6 @@
 // este módulo; ele monta o botão, registra o service worker e trata a instalação.
 // A decisão do que mostrar é pura e testada (js/instalar-app-calculo.js).
 import { instrucaoInstalacao } from "./instalar-app-calculo.js";
-import { linkParaNavegador } from "./nao-perder-pedido.js";
-import { lerIndicacao } from "./indicacao-link.js";
 import { criar } from "./utils.js";
 
 function estaComoAppInstalado() {
@@ -27,9 +25,7 @@ function registrarServiceWorker() {
 }
 
 async function copiarLink(botao) {
-  // Cliente: entrada do site com o convite (igual ao aviso de login). Painel: a própria página.
-  const link = window.location.pathname.startsWith("/painel")
-    ? window.location.href : linkParaNavegador(window.location.origin, lerIndicacao());
+  const link = window.location.href;
   try {
     await window.navigator.clipboard.writeText(link);
     botao.textContent = "Link copiado ✓";
@@ -46,7 +42,7 @@ function montarBotao(caixa) {
   const rotulo = caixa.dataset.rotulo || "📲 Baixar o app";
   let eventoInstalacao = null; // beforeinstallprompt guardado; só pode ser usado uma vez
 
-  const botao = criar("button", { class: "btn btn-secundario btn-bloco", type: "button", texto: rotulo });
+  const botao = criar("button", { class: "btn btn-bloco", type: "button", texto: rotulo });
   const instrucao = criar("div", { class: "baixar-app-instrucao oculto", "aria-live": "polite" });
   caixa.classList.add("baixar-app");
   caixa.replaceChildren(botao, instrucao);
