@@ -40,6 +40,10 @@
 .mensagem.erro { color: var(--cor-erro); }
 .mensagem.aviso { color: #5C3A06; background: #F8E3A9; padding: 12px; border-radius: var(--raio); }
 .mensagem.card { padding: 14px; }
+/* Aviso de navegador embutido (Instagram/WhatsApp/Facebook) acima do botão de login */
+.aviso-navegador { text-align: left; }
+.aviso-navegador p { margin: 0 0 10px; line-height: 1.45; }
+.aviso-navegador-link { width: 100%; box-sizing: border-box; }
 
 .rodape { text-align: center; padding: 8px 16px 28px; font-size: .9rem; }
 .rodape a { margin: 0 8px; }

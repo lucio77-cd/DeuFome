@@ -6,6 +6,7 @@ import { statusRestaurante } from "./cliente.js";
 import { descontoDePontos } from "./indicacao-calculo.js";
 import { lerIndicacao } from "./indicacao-link.js";
 import { aoMudarLogin, entrarComGoogle, sairDaConta, tokenDoCliente } from "./cliente-auth.js";
+import { avisarSeNavegadorEmbutido, mensagemSePrecisaAbrirNoNavegador } from "./aviso-navegador.js";
 import {
   lerCarrinho, alterarQuantidade, removerItem, limparCarrinho, substituirItens,
   subtotalCentavos, lerCliente, salvarCliente, novoPedidoId
@@ -298,6 +299,8 @@ $("#consentimento").addEventListener("change", (evento) => {
 
 // ---------- Login com o Google ----------
 // Sem login o formulário nem aparece: o servidor também recusa pedido sem conta Google.
+// Link aberto pelo Instagram/WhatsApp/Facebook: avisa antes de tentar o login (o Google bloqueia lá dentro).
+avisarSeNavegadorEmbutido($("#entrarGoogle"));
 function atualizarLogin(user) {
   const mudouConta = !user || !usuario || user.uid !== usuario.uid;
   usuario = user;
@@ -315,7 +318,8 @@ $("#entrarGoogle").addEventListener("click", (evento) => {
     try {
       await entrarComGoogle();
     } catch (erro) {
-      $("#loginMsg").textContent = mensagemErroFirebase(erro);
+      $("#loginMsg").textContent =
+        mensagemSePrecisaAbrirNoNavegador(erro, $("#entrarGoogle")) || mensagemErroFirebase(erro);
     }
   });
 });

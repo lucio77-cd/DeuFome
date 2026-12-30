@@ -5,6 +5,7 @@ import { auth, db } from "./firebase-config.js";
 import { restauranteUnico, contaGestora } from "./restaurante-unico.js";
 import { $, criar, formatarMoeda, formatarDataHora, formatarTelefone, ROTULO_STATUS, STATUS_PEDIDO, executar, mensagemErroFirebase, toast, chamarApi } from "./utils.js";
 import { suportado, permissao, ativar, desativar, sincronizar } from "./notificacoes.js";
+import { acaoAlerta, deveTocarAlerta } from "./nao-perder-pedido.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { collection, getDocs, limit, onSnapshot, orderBy, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -44,6 +45,7 @@ function hoje() {
 function pararEscuta() {
   escutaId++;
   historicoId++;
+  pararAlertaPedidos();
   if (cancelarEscuta) cancelarEscuta();
   cancelarEscuta = null;
   restauranteAtual = "";
@@ -51,37 +53,93 @@ function pararEscuta() {
   avisosAtivos = false;
 }
 
-// Um único AudioContext reaproveitado: criar um novo a cada pedido vaza recurso (o navegador limita a quantidade)
-let audio = null;
+// ---------- Alerta sonoro de pedido novo (repete até aceitar) ----------
+// Um bipe só passa batido numa cozinha. Enquanto houver pedido com status "novo", o painel toca
+// 3 bipes curtos a cada 5 segundos (e vibra no celular). Aceitou/cancelou o último novo, para sozinho.
+// A decisão de tocar/parar é pura e testada (js/nao-perder-pedido.js).
+const INTERVALO_ALERTA_MS = 5000;
+let alertaTimer = null;
+let ultimoToqueAlerta = 0;
 
-// O navegador só libera som depois de um toque do usuário. Por isso preparamos o áudio no primeiro toque
-// em qualquer lugar do painel: assim o primeiro pedido do dia já toca (antes o primeiro bipe podia sair mudo).
-function liberarAudio() {
+// Um único AudioContext reaproveitado: criar um novo a cada bipe vaza recurso (o navegador limita a quantidade)
+let audio = null;
+let audioLiberado = false; // true depois do primeiro toque que destravou o som
+
+function contextoAudio() {
+  const Contexto = window.AudioContext || window.webkitAudioContext;
+  if (!Contexto) return null;
+  if (!audio) audio = new Contexto();
+  return audio;
+}
+
+function pararAlertaPedidos() {
+  if (alertaTimer !== null) clearInterval(alertaTimer);
+  alertaTimer = null;
+  try { if (navigator.vibrate) navigator.vibrate(0); } catch (erro) { /* sem vibração neste aparelho */ }
+}
+
+// Um ciclo do alerta: 3 bipes curtos. Se o navegador ainda não liberou o áudio (ninguém tocou na tela),
+// não agenda nada: o primeiro toque chama liberarAudio(), que toca na hora se houver pedido esperando.
+function tocarCicloAlerta() {
+  if (!deveTocarAlerta(pedidos)) return;
+  const agora = Date.now();
+  if (agora - ultimoToqueAlerta < 2000) return; // evita ciclo dobrado (toque + temporizador juntos)
   try {
-    const Contexto = window.AudioContext || window.webkitAudioContext;
-    if (!Contexto) return;
-    if (!audio) audio = new Contexto();
-    if (audio.state === "suspended") audio.resume();
+    const ctx = contextoAudio();
+    if (!ctx) return;
+    if (ctx.state === "suspended") {
+      ctx.resume().then(() => { if (ctx.state === "running") tocarCicloAlerta(); }).catch(() => {});
+      return;
+    }
+    if (ctx.state !== "running") return;
+    ultimoToqueAlerta = agora;
+    [880, 880, 1174].forEach((frequencia, i) => {
+      const inicio = ctx.currentTime + i * 0.35;
+      const oscilador = ctx.createOscillator();
+      const volume = ctx.createGain();
+      oscilador.connect(volume);
+      volume.connect(ctx.destination);
+      oscilador.frequency.value = frequencia;
+      volume.gain.setValueAtTime(0.0001, inicio);
+      volume.gain.exponentialRampToValueAtTime(0.18, inicio + 0.02);
+      volume.gain.exponentialRampToValueAtTime(0.0001, inicio + 0.24);
+      oscilador.start(inicio);
+      oscilador.stop(inicio + 0.26);
+    });
+    try { if (navigator.vibrate) navigator.vibrate([250, 120, 250, 120, 250]); } catch (erro) { /* idem */ }
+  } catch (erro) { /* o navegador pode bloquear som sem toque na tela */ }
+}
+
+// Liga/desliga o temporizador conforme os pedidos em andamento. Chamado a cada desenho da lista,
+// então pedido novo já presente ao abrir o painel também alerta, e aceitar o último para o som.
+function atualizarAlertaPedidos() {
+  const acao = acaoAlerta(pedidos, alertaTimer !== null);
+  if (acao === "iniciar") {
+    tocarCicloAlerta();
+    alertaTimer = setInterval(() => {
+      if (!deveTocarAlerta(pedidos)) { pararAlertaPedidos(); return; }
+      tocarCicloAlerta();
+    }, INTERVALO_ALERTA_MS);
+  } else if (acao === "parar") {
+    pararAlertaPedidos();
+  }
+}
+
+// O navegador só libera som depois de um toque do usuário. Preparamos o áudio no primeiro toque em
+// qualquer lugar do painel e, se já houver pedido novo esperando, o alerta toca assim que liberar.
+async function liberarAudio() {
+  try {
+    const ctx = contextoAudio();
+    if (!ctx) return;
+    if (ctx.state === "suspended") await ctx.resume();
+    // Só no destravamento: depois disso quem toca é o temporizador, não cada clique no painel.
+    if (ctx.state === "running" && !audioLiberado) {
+      audioLiberado = true;
+      tocarCicloAlerta();
+    }
   } catch (erro) { /* sem áudio neste navegador */ }
 }
 ["pointerdown", "keydown"].forEach((nome) => window.addEventListener(nome, liberarAudio, { passive: true }));
-
-function apitar() {
-  try {
-    const Contexto = window.AudioContext || window.webkitAudioContext;
-    if (!Contexto) return;
-    if (!audio) audio = new Contexto();
-    if (audio.state === "suspended") audio.resume();
-    const oscilador = audio.createOscillator();
-    const volume = audio.createGain();
-    oscilador.connect(volume);
-    volume.connect(audio.destination);
-    oscilador.frequency.value = 880;
-    volume.gain.value = 0.15;
-    oscilador.start();
-    oscilador.stop(audio.currentTime + 0.25);
-  } catch (erro) { /* o navegador pode bloquear som sem toque na tela */ }
-}
 
 const milissegundos = (p) => (p.criadoEm && typeof p.criadoEm.toMillis === "function" ? p.criadoEm.toMillis() : 0);
 
@@ -140,6 +198,7 @@ function desenhar() {
   if (!ativos.length) blocos.push(criar("p", { class: "texto-suave", texto: "Nenhum pedido em andamento. Quando chegar um, ele aparece aqui." }));
   ativos.forEach((p) => blocos.push(cartao(p)));
   lista.replaceChildren(...blocos);
+  atualizarAlertaPedidos();
 }
 
 function iniciarEscuta(restauranteId) {
@@ -164,7 +223,7 @@ function iniciarEscuta(restauranteId) {
         const chegaram = mudancas.filter((c) => c.type === "added");
         if (chegaram.length) {
           toast(`Novo pedido #${chegaram[0].doc.data().numero}!`, "sucesso", 6000);
-          apitar();
+          // O som repetido é ligado pelo desenhar() abaixo, enquanto o pedido estiver "novo".
         }
         // Um pedido saiu de "em andamento" (entregue/cancelado): atualiza o histórico de hoje
         if (mudancas.some((c) => c.type === "removed") && $("#dataHistorico").value === hoje()) carregarHistorico();
@@ -174,6 +233,7 @@ function iniciarEscuta(restauranteId) {
     },
     (erro) => {
       if (minha !== escutaId) return;
+      pararAlertaPedidos(); // sem escuta confiável, não fica apitando sobre dado velho
       lista.replaceChildren(criar("p", { class: "mensagem erro", texto: mensagemErroFirebase(erro) }));
     }
   );

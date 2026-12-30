@@ -23,8 +23,9 @@ Use dois aparelhos, ou o mesmo com a janela anônima para o cliente.
 - [ ] Cliente: abrir **Meus pedidos** → os pedidos aparecem com o status. Abrir o link de **Privacidade** do carrinho.
 - [ ] Cliente: na tela do pedido, **Cancelar pedido** enquanto está "Pedido recebido"; depois, com outro pedido já "Em preparo", **Pedir cancelamento** → no painel aparece "O cliente pediu o cancelamento".
 - [ ] Testar o cliente em **janela anônima** (ou outro navegador) enquanto o painel do restaurante fica aberto. No iPhone, abrir pelo Safari (o login por janela pode falhar no app instalado na tela inicial).
+- [ ] Cliente: abrir o link **pelo WhatsApp e pelo Instagram** (Android e iPhone) → aparece o aviso para abrir no navegador, com botão de copiar o link; seguindo o aviso, o login com o Google funciona.
 - [ ] Cliente: envia o pedido pagando em **dinheiro com troco**, depois outro em **Pix** e outro em **cartão**.
-- [ ] Painel: o pedido aparece em até alguns segundos, com som e aviso na tela.
+- [ ] Painel: o pedido aparece em até alguns segundos, com aviso na tela e **som repetido** (3 bipes a cada 5 segundos) enquanto estiver "novo"; ao **Aceitar**, o som para. Repetir abrindo o painel já com um pedido novo esperando: depois de tocar na tela uma vez, o alerta toca.
 - [ ] Painel: avançar **Aceitar → Saiu para entrega → Entregue**. O cliente vê cada mudança sem recarregar.
 - [ ] Painel: **cancelar** um pedido com motivo → o cliente vê o motivo.
 - [ ] Painel: botão **Imprimir** → sai só aquele pedido, em uma página.

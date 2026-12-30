@@ -26,7 +26,7 @@ Plataforma beta de pedidos para restaurantes de Treze Tílias (SC), construída 
 - `/pedido?r=RESTAURANTE&p=PEDIDO`: acompanhamento em tempo real (recebido, em preparo, saiu para entrega, entregue ou cancelado). O código do pedido é aleatório e funciona como endereço secreto: quem tem o link vê o andamento, os itens e o valor, **sem telefone nem endereço** (esses ficam só no pedido completo, que só o restaurante lê).
 
 **Restaurante**
-- `/painel/pedidos`: pedidos chegando em tempo real, com aviso (mensagem, som se o navegador permitir e contador no título da aba). Botões para avançar o status (`novo → preparando → saiu para entrega → entregue`) ou cancelar. Mostra telefone, link do WhatsApp, endereço, itens, observação, pagamento e troco. **Deixe a página aberta** para receber os pedidos.
+- `/painel/pedidos`: pedidos chegando em tempo real, com aviso (mensagem, contador no título da aba e **som repetido até aceitar**: 3 bipes a cada 5 segundos, com vibração no celular, enquanto houver pedido "novo"; o som só sai depois que alguém toca na tela uma vez, porque o navegador bloqueia áudio sem toque). Botões para avançar o status (`novo → preparando → saiu para entrega → entregue`) ou cancelar. Mostra telefone, link do WhatsApp, endereço, itens, observação, pagamento e troco. **Deixe a página aberta** para receber os pedidos.
 
 **Servidor (`api/criar-pedido.js`)**
 - O navegador envia apenas IDs e quantidades. O servidor lê preço, taxa e disponibilidade no Firestore, confere se o restaurante está aberto, calcula o total e grava o pedido com o nome e o preço de cada item copiados (o histórico não muda se o cardápio mudar depois).
@@ -69,7 +69,7 @@ Ainda não inclui: pagamento online e captcha contra pedidos falsos (veja `PLANO
 
 ## Etapa 8 — Conta do cliente (Google) e dados para análise
 
-- **Login Google obrigatório para pedir.** `js/cliente-auth.js` usa um app Firebase separado ("cliente"), então a sessão do cliente não derruba a do dono no mesmo navegador. O servidor (`api/_comum.js › clienteDaRequisicao`) só aceita token do provedor `google.com` com e-mail verificado; guarda no pedido só o `clienteUid` (sem e-mail nem nome do Google).
+- **Login Google obrigatório para pedir.** Se o link for aberto dentro do Instagram, WhatsApp ou Facebook (navegador embutido, onde o Google costuma bloquear o login), as telas de entrada da praça e do carrinho mostram o aviso para abrir no navegador (Chrome/Safari) pelos três pontinhos/compartilhar, com botão de copiar o link (`js/nao-perder-pedido.js` + `js/aviso-navegador.js`). `js/cliente-auth.js` usa um app Firebase separado ("cliente"), então a sessão do cliente não derruba a do dono no mesmo navegador. O servidor (`api/_comum.js › clienteDaRequisicao`) só aceita token do provedor `google.com` com e-mail verificado; guarda no pedido só o `clienteUid` (sem e-mail nem nome do Google).
 - **Meus pedidos** (`/meus-pedidos`): lê o índice privado `clientes/{uid}/pedidos/{id}`, gravado só pelo servidor ao criar o pedido (sem telefone nem endereço).
 - **Dados para análise, sempre opcionais e só com consentimento marcado no carrinho:** bairro, faixa etária (só maiores de 18) e como conheceu o restaurante. O servidor ignora tudo se `consentimento` não for `true`. Dia da semana, horário e combinações de produtos são calculados dos próprios pedidos.
 - Os números entram no **resumo diário** quando o pedido é **entregue** e aparecem em `/painel/dashboard` (dias da semana, combinações, perfil). O restaurante vê contagens somadas, não a ficha de cada cliente.
@@ -165,6 +165,7 @@ Preço até R$ 10.000,00, taxa de entrega até R$ 1.000,00, horários no formato
 - `painel/custos.html`, `painel/cupons.html`, `painel/dashboard.html` — custos, cupons e resultados. `js/custos.js`, `js/custo-calculo.js`, `js/cupons.js`, `js/dashboard.js`, `js/dashboard-calculo.js`.
 - `CHECKLIST-BETA.md`, `PLANO-PAGO.md` — roteiro do beta e o que muda ao ativar o plano pago.
 - `js/cliente-auth.js`, `meus-pedidos.html`, `js/meus-pedidos.js`, `privacidade.html` — login Google do cliente, histórico e aviso de privacidade.
+- `js/nao-perder-pedido.js` (lógica pura testada em `tests/nao-perder-pedido.test.mjs`), `js/aviso-navegador.js` — detecção de navegador embutido, aviso de abrir no navegador e decisão do alerta sonoro repetido do painel.
 - `vercel.json` — Cabeçalhos de segurança (CSP sem script inline), URLs limpas e região das funções (`gru1`, São Paulo).
 
 > As páginas públicas usam caminhos absolutos (`/js/...`, `/css/...`), que funcionam com `cleanUrls` e sem barra final. O painel `painel/` carrega os scripts com `../js/...`, e os links para `/painel/pedidos` são absolutos pelo mesmo motivo.
