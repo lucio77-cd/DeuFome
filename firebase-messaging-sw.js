@@ -15,3 +15,9 @@ firebase.initializeApp({
 });
 
 firebase.messaging();
+
+// Instalabilidade (botão "Baixar o app"): navegadores mais antigos só oferecem instalar se o
+// service worker tiver um handler de fetch. Este não guarda cache nenhum e nem chama
+// respondWith: toda requisição vai para a rede como se o service worker não existisse,
+// então nunca serve HTML/JS velho. Não transformar em cache-first.
+self.addEventListener("fetch", () => {});

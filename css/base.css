@@ -184,3 +184,9 @@ input:focus, select:focus, textarea:focus {
 
 .link-botao { background: none; border: 0; padding: 0; color: var(--cor-primaria-texto); text-decoration: underline; cursor: pointer; font: inherit; }
 .texto-pequeno { font-size: .85rem; }
+
+/* Botão "Baixar o app" (js/instalar-app.js) */
+.baixar-app { margin-bottom: 14px; }
+.baixar-app-instrucao { margin-top: 10px; }
+.baixar-app-instrucao p { margin: 0 0 10px; line-height: 1.45; }
+.baixar-app-link { width: 100%; box-sizing: border-box; }

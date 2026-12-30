@@ -20,8 +20,12 @@
     <section id="avisosArea" class="card oculto">
       <h2>Avisos no celular</h2>
       <p id="estadoAvisos" class="texto-suave"></p>
+      <button id="btnSom" class="btn btn-bloco" type="button">🔇 Som desligado — toque para ativar</button>
+      <p class="texto-suave texto-pequeno">O som do pedido novo só sai depois de ativar aqui (o navegador bloqueia áudio sem toque). Ative ao abrir o painel e deixe o volume alto.</p>
       <button id="btnAvisos" class="btn btn-bloco oculto" type="button">🔔 Ativar avisos de novos pedidos</button>
     </section>
+
+    <div data-baixar-app data-rotulo="📲 Baixar o app do painel"></div>
 
     <div id="lista"></div>
 
@@ -39,4 +43,5 @@
   </div>
 </main>
 <script type="module" src="/js/pedidos-painel.js"></script>
+<script type="module" src="/js/instalar-app.js"></script>
 </body></html>

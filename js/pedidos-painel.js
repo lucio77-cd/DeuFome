@@ -5,7 +5,7 @@ import { auth, db } from "./firebase-config.js";
 import { restauranteUnico, contaGestora } from "./restaurante-unico.js";
 import { $, criar, formatarMoeda, formatarDataHora, formatarTelefone, ROTULO_STATUS, STATUS_PEDIDO, executar, mensagemErroFirebase, toast, chamarApi } from "./utils.js";
 import { suportado, permissao, ativar, desativar, sincronizar } from "./notificacoes.js";
-import { acaoAlerta, deveTocarAlerta } from "./nao-perder-pedido.js";
+import { acaoAlerta, deveTocarAlerta, estadoBotaoSom } from "./nao-perder-pedido.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { collection, getDocs, limit, onSnapshot, orderBy, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -68,8 +68,30 @@ let audioLiberado = false; // true depois do primeiro toque que destravou o som
 function contextoAudio() {
   const Contexto = window.AudioContext || window.webkitAudioContext;
   if (!Contexto) return null;
-  if (!audio) audio = new Contexto();
+  // Contexto fechado não reabre: cria outro, senão o som nunca volta.
+  if (audio && audio.state === "closed") { audio = null; audioLiberado = false; }
+  if (!audio) {
+    audio = new Contexto();
+    // Se o som voltar a ficar suspenso/interrompido (iPhone, ligação, tela bloqueada),
+    // o botão volta a pedir ativação em vez de fingir que está ligado.
+    audio.addEventListener("statechange", () => {
+      if (audio && audio.state !== "running") audioLiberado = false;
+      atualizarBotaoSom();
+    });
+  }
   return audio;
+}
+
+// Botão "Ativar som": mostra o estado real do áudio. Sem toque, o navegador deixa o painel
+// mudo e nada avisava; agora quem está na cozinha vê e ativa com um toque.
+function atualizarBotaoSom() {
+  const botao = $("#btnSom");
+  if (!botao) return;
+  const suportado = !!(window.AudioContext || window.webkitAudioContext);
+  const estado = estadoBotaoSom(audio ? audio.state : null, suportado);
+  botao.textContent = estado.rotulo;
+  botao.disabled = estado.desabilitado;
+  botao.setAttribute("aria-pressed", estado.ativo ? "true" : "false");
 }
 
 function pararAlertaPedidos() {
@@ -92,21 +114,25 @@ function tocarCicloAlerta() {
       return;
     }
     ultimoToqueAlerta = agora;
-    [880, 880, 1174].forEach((frequencia, i) => {
-      const inicio = ctx.currentTime + i * 0.35;
-      const oscilador = ctx.createOscillator();
-      const volume = ctx.createGain();
-      oscilador.connect(volume);
-      volume.connect(ctx.destination);
-      oscilador.frequency.value = frequencia;
-      volume.gain.setValueAtTime(0.0001, inicio);
-      volume.gain.exponentialRampToValueAtTime(0.18, inicio + 0.02);
-      volume.gain.exponentialRampToValueAtTime(0.0001, inicio + 0.24);
-      oscilador.start(inicio);
-      oscilador.stop(inicio + 0.26);
-    });
+    tocarBipes(ctx, [880, 880, 1174]);
     try { if (navigator.vibrate) navigator.vibrate([250, 120, 250, 120, 250]); } catch (erro) { /* idem */ }
   } catch (erro) { /* o navegador pode bloquear som sem toque na tela */ }
+}
+
+function tocarBipes(ctx, frequencias) {
+  frequencias.forEach((frequencia, i) => {
+    const inicio = ctx.currentTime + i * 0.35;
+    const oscilador = ctx.createOscillator();
+    const volume = ctx.createGain();
+    oscilador.connect(volume);
+    volume.connect(ctx.destination);
+    oscilador.frequency.value = frequencia;
+    volume.gain.setValueAtTime(0.0001, inicio);
+    volume.gain.exponentialRampToValueAtTime(0.18, inicio + 0.02);
+    volume.gain.exponentialRampToValueAtTime(0.0001, inicio + 0.24);
+    oscilador.start(inicio);
+    oscilador.stop(inicio + 0.26);
+  });
 }
 
 // Liga/desliga o temporizador conforme os pedidos em andamento. Chamado a cada desenho da lista,
@@ -129,16 +155,35 @@ function atualizarAlertaPedidos() {
 async function liberarAudio() {
   try {
     const ctx = contextoAudio();
-    if (!ctx) return;
+    if (!ctx) { atualizarBotaoSom(); return; }
     if (ctx.state !== "running") await ctx.resume();
     // Só no destravamento: depois disso quem toca é o temporizador, não cada clique no painel.
     if (ctx.state === "running" && !audioLiberado) {
       audioLiberado = true;
-      tocarCicloAlerta();
+      tocarCicloAlerta(); // pedido novo já esperando: o alerta toca assim que o som libera
     }
   } catch (erro) { /* sem áudio neste navegador */ }
+  atualizarBotaoSom();
 }
 ["pointerdown", "keydown"].forEach((nome) => window.addEventListener(nome, liberarAudio, { passive: true }));
+
+// Toque no botão: libera o áudio e confirma com um bipe (se houver pedido novo esperando,
+// quem toca é o alerta repetido, via liberarAudio). Se não liberar, o botão continua pedindo
+// ativação e o aviso diz a saída, em vez de fingir que ligou.
+$("#btnSom").addEventListener("click", async () => {
+  await liberarAudio();
+  const ctx = audio;
+  if (ctx && ctx.state === "running") {
+    if (!deveTocarAlerta(pedidos)) tocarBipes(ctx, [880]);
+    toast("Som ativado. Pedido novo vai apitar até você aceitar.", "sucesso");
+  } else {
+    toast("Não consegui ativar o som neste navegador. Toque de novo ou recarregue a página.", "erro");
+  }
+  atualizarBotaoSom();
+});
+atualizarBotaoSom();
+// Voltou para a aba/app: confere o estado de verdade (o iPhone pode ter interrompido o áudio).
+document.addEventListener("visibilitychange", () => { if (!document.hidden) atualizarBotaoSom(); });
 
 const milissegundos = (p) => (p.criadoEm && typeof p.criadoEm.toMillis === "function" ? p.criadoEm.toMillis() : 0);
 

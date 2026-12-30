@@ -25,7 +25,8 @@ Use dois aparelhos, ou o mesmo com a janela anônima para o cliente.
 - [ ] Testar o cliente em **janela anônima** (ou outro navegador) enquanto o painel do restaurante fica aberto. No iPhone, abrir pelo Safari (o login por janela pode falhar no app instalado na tela inicial).
 - [ ] Cliente: abrir o link **pelo WhatsApp e pelo Instagram** (Android e iPhone) → aparece o aviso para abrir no navegador, com botão de copiar o link; seguindo o aviso, o login com o Google funciona.
 - [ ] Cliente: envia o pedido pagando em **dinheiro com troco**, depois outro em **Pix** e outro em **cartão**.
-- [ ] Painel: o pedido aparece em até alguns segundos, com aviso na tela e **som repetido** (3 bipes a cada 5 segundos) enquanto estiver "novo"; ao **Aceitar**, o som para. Repetir abrindo o painel já com um pedido novo esperando: depois de tocar na tela uma vez, o alerta toca.
+- [ ] Painel: o pedido aparece em até alguns segundos, com aviso na tela e **som repetido** (3 bipes a cada 5 segundos) enquanto estiver "novo"; ao **Aceitar**, o som para.
+- [ ] Painel: ao abrir/recarregar, o botão mostra **"🔇 Som desligado — toque para ativar"**; tocar nele apita uma vez e vira **"🔊 Som ativado"**. Repetir abrindo o painel já com um pedido novo esperando: ao ativar o som, o alerta toca. No iPhone, bloquear e desbloquear a tela com o painel aberto → se o som cair, o botão volta a pedir ativação.
 - [ ] Painel: avançar **Aceitar → Saiu para entrega → Entregue**. O cliente vê cada mudança sem recarregar.
 - [ ] Painel: **cancelar** um pedido com motivo → o cliente vê o motivo.
 - [ ] Painel: botão **Imprimir** → sai só aquele pedido, em uma página.
@@ -41,10 +42,13 @@ Use dois aparelhos, ou o mesmo com a janela anônima para o cliente.
 - [ ] Publicar as regras novas do `firestore.rules` (inclui `clientes/{uid}/pedidos`) e conferir que **Meus pedidos** carrega só para quem está logado.
 - [ ] Depois de entregar pedidos de teste, abrir `/painel/dashboard` → **Dias da semana**, **Combinações mais pedidas** e **Perfil dos clientes** mostram os números (o perfil só conta pedidos entregues cujo cliente consentiu).
 
-## 4. Painel instalado e avisos
+## 4. App instalado e avisos
 
-- [ ] **Android (Chrome):** menu ⋮ → **Instalar app** (ou "Adicionar à tela inicial").
+- [ ] Cliente: na home/cardápio, tocar em **📲 Baixar o app** → instala (janela do navegador) ou mostra a instrução do aparelho. Abrir pelo ícone novo: o botão de baixar **some** dentro do app.
+- [ ] Painel: em `/painel` ou `/painel/pedidos`, tocar em **📲 Baixar o app do painel** → instala e o ícone abre direto nos pedidos.
+- [ ] **Android (Chrome):** se o botão só mostrar instrução, menu ⋮ → **Instalar app** (ou "Adicionar à tela inicial") também funciona.
 - [ ] **iPhone (Safari):** Compartilhar → **Adicionar à Tela de Início**. Abrir o Deu Fome **por esse ícone** (o iPhone só recebe avisos assim).
+- [ ] Abrir o link **pelo Instagram/WhatsApp** e tocar em Baixar o app → orienta abrir no navegador primeiro, com botão de copiar o link.
 - [ ] Em Pedidos, tocar em **Ativar avisos** e permitir.
 - [ ] Fechar o app por completo, fazer um pedido de outro aparelho → o celular **toca**.
 - [ ] Deixar o celular do restaurante **carregando** e com o volume alto durante o expediente.

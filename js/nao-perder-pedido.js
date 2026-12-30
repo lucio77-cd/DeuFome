@@ -78,3 +78,16 @@ export function acaoAlerta(pedidos, alertaAtivo) {
   if (!tocar && alertaAtivo) return "parar";
   return "nada";
 }
+
+// Estado do botão "Ativar som" do painel, a partir do estado do AudioContext.
+// Só "running" é som ligado: "suspended", "interrupted" (iPhone), "closed" ou ainda nem criado
+// (null) significam mudo, e o botão tem de pedir o toque. Sem suporte a áudio, não adianta tocar.
+export function estadoBotaoSom(estadoAudio, suportado = true) {
+  if (!suportado) {
+    return { ativo: false, desabilitado: true, rotulo: "🔇 Este navegador não toca som de aviso" };
+  }
+  if (estadoAudio === "running") {
+    return { ativo: true, desabilitado: true, rotulo: "🔊 Som ativado" };
+  }
+  return { ativo: false, desabilitado: false, rotulo: "🔇 Som desligado — toque para ativar" };
+}

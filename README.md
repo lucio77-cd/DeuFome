@@ -4,6 +4,7 @@ Plataforma beta de pedidos para restaurantes de Treze Tílias (SC), construída 
 
 ## Etapa 1 — Painéis e cardápio
 
+- **Baixar o app**: botão "📲 Baixar o app" na home e no cardápio do cliente e "📲 Baixar o app do painel" em `/painel` e `/painel/pedidos` (o app do painel abre direto nos pedidos). Quando o navegador oferece a instalação, o botão abre a janela dele; senão mostra a instrução do aparelho (Android: três pontinhos → Instalar app; iPhone: Compartilhar → Adicionar à Tela de Início; dentro do Instagram/WhatsApp: abrir no navegador primeiro). Já aberto como app instalado, o botão some. As páginas do botão registram o `firebase-messaging-sw.js` (o mesmo do push, sem cache de código) para o Chrome oferecer a instalação.
 - Navegação do cliente: barra fixa embaixo (Início, Carrinho, Pedidos). Restaurante e administração **não têm link nas telas do cliente**: entre direto por `/painel`.
 - O projeto atende **um restaurante só**. O gestor é a conta Google que faz o **primeiro acesso** em `/painel`: o servidor (`api/instalar.js`) grava o UID dela em `config/gestor` e é isso que as regras (`isGestor()`) e as funções `/api` consultam. Não há UID escrito no código nem tela `/admin`.
 - Área do restaurante (`/painel`): configura nome, taxa, horário e se está aceitando pedidos.
@@ -26,7 +27,7 @@ Plataforma beta de pedidos para restaurantes de Treze Tílias (SC), construída 
 - `/pedido?r=RESTAURANTE&p=PEDIDO`: acompanhamento em tempo real (recebido, em preparo, saiu para entrega, entregue ou cancelado). O código do pedido é aleatório e funciona como endereço secreto: quem tem o link vê o andamento, os itens e o valor, **sem telefone nem endereço** (esses ficam só no pedido completo, que só o restaurante lê).
 
 **Restaurante**
-- `/painel/pedidos`: pedidos chegando em tempo real, com aviso (mensagem, contador no título da aba e **som repetido até aceitar**: 3 bipes a cada 5 segundos, com vibração no celular, enquanto houver pedido "novo"; o som só sai depois que alguém toca na tela uma vez, porque o navegador bloqueia áudio sem toque). Botões para avançar o status (`novo → preparando → saiu para entrega → entregue`) ou cancelar. Mostra telefone, link do WhatsApp, endereço, itens, observação, pagamento e troco. **Deixe a página aberta** para receber os pedidos.
+- `/painel/pedidos`: pedidos chegando em tempo real, com aviso (mensagem, contador no título da aba e **som repetido até aceitar**: 3 bipes a cada 5 segundos, com vibração no celular, enquanto houver pedido "novo"). O navegador bloqueia áudio sem toque, então a área de avisos tem o botão **Ativar som**, que mostra o estado real ("🔇 Som desligado — toque para ativar" / "🔊 Som ativado") e volta a pedir ativação se o áudio for interrompido (ex.: iPhone). Ative ao abrir o painel. Botões para avançar o status (`novo → preparando → saiu para entrega → entregue`) ou cancelar. Mostra telefone, link do WhatsApp, endereço, itens, observação, pagamento e troco. **Deixe a página aberta** para receber os pedidos.
 
 **Servidor (`api/criar-pedido.js`)**
 - O navegador envia apenas IDs e quantidades. O servidor lê preço, taxa e disponibilidade no Firestore, confere se o restaurante está aberto, calcula o total e grava o pedido com o nome e o preço de cada item copiados (o histórico não muda se o cardápio mudar depois).
