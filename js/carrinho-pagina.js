@@ -55,6 +55,7 @@ restaurarPedidoPendente();
 let cupom = null;
 let tipoPedido = "entrega";  // "entrega" ou "retirada" (só aparece se o restaurante aceita retirada)
 let versaoCupom = 0;         // descarta respostas antigas da conferência de cupom
+let versaoEmConferencia = 0; // igual a versaoCupom enquanto a resposta do servidor não chegou
 let usuario = null;          // conta Google do cliente (sem login não dá para enviar o pedido)
 // Pontos de indicação do cliente neste restaurante: { saldo, percentualMaximo } (só se o programa está ligado e há saldo)
 let infoPontos = null;
@@ -231,6 +232,7 @@ async function conferirCupom(codigoDigitado) {
   const subtotalNoEnvio = subtotalCentavos(carrinho);
   const tipoNoEnvio = tipoPedido;
   const minhaVersao = ++versaoCupom;
+  versaoEmConferencia = minhaVersao;
   mensagemCupom("Conferindo o cupom...");
   let resposta;
   try {
@@ -245,12 +247,16 @@ async function conferirCupom(codigoDigitado) {
       })
     });
   } catch (erro) {
-    if (minhaVersao === versaoCupom) mensagemCupom("Sem conexão. Verifique a internet e tente de novo.", "erro");
+    if (minhaVersao === versaoCupom) {
+      versaoEmConferencia = 0;
+      mensagemCupom("Sem conexão. Verifique a internet e tente de novo.", "erro");
+    }
     return;
   }
   let dados = {};
   try { dados = await resposta.json(); } catch (erro) { /* resposta sem JSON */ }
   if (minhaVersao !== versaoCupom) return; // chegou depois de o carrinho ou o cupom mudarem
+  versaoEmConferencia = 0;
 
   if (!resposta.ok) {
     const tinha = cupom !== null;
@@ -381,6 +387,10 @@ async function enviar() {
   const carrinho = lerCarrinho();
   if (!restaurante || !carrinho.itens.length) return;
   if (!usuario) return mostrarAviso("Entre com o Google para enviar o pedido.", "erro");
+  // Durante a reconferência o total na tela está SEM o cupom: enviar agora cobraria o preço cheio
+  if (versaoEmConferencia && versaoEmConferencia === versaoCupom) {
+    return erroNoFormulario("Aguarde: conferindo o cupom. Veja o total e toque em Enviar pedido de novo.");
+  }
   if (!statusRestaurante(restaurante).aberto) return erroNoFormulario("O restaurante está fechado no momento.");
 
   const nome = $("#nome").value.trim();
