@@ -21,19 +21,19 @@
 .quantidade span { min-width: 22px; text-align: center; font-weight: 700; }
 .resumo-linha { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
 .resumo-linha span:last-child { text-align: right; overflow-wrap: anywhere; }
-.resumo-linha.total { font-weight: 800; font-size: 1.1rem; border-top: 1px solid var(--cor-borda); margin-top: 6px; padding-top: 10px; }
+.resumo-linha.total { font-weight: 700; font-size: 1.1rem; border-top: 1px solid var(--cor-borda); margin-top: 6px; padding-top: 10px; }
 .sem-margem { margin: 0; }
 
 /* Acompanhamento do pedido (cliente) */
 .status-pedido { text-align: center; }
-.sobretitulo-cliente { color: var(--cor-primaria-texto); font-size: .78rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 6px; }
-.status-grande { font-size: 1.5rem; font-weight: 800; margin-bottom: 6px; }
+.sobretitulo-cliente { color: var(--cor-primaria-texto); font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 6px; }
+.status-grande { font-size: 1.5rem; font-weight: 700; margin-bottom: 6px; }
 .etapas { list-style: none; margin: 16px auto 4px; padding: 0; max-width: 260px; text-align: left; }
 .etapa { display: flex; align-items: center; gap: 10px; padding: 6px 0; color: var(--cor-texto-suave); }
 .etapa::before { content: ""; width: 14px; height: 14px; flex: 0 0 auto; border-radius: 50%; border: 2px solid var(--cor-borda); background: #fff; }
 .etapa.feita { color: var(--cor-texto); }
 .etapa.feita::before { background: var(--cor-sucesso-texto); border-color: var(--cor-sucesso-texto); }
-.etapa.atual { font-weight: 800; color: var(--cor-primaria-texto); }
+.etapa.atual { font-weight: 700; color: var(--cor-primaria-texto); }
 .etapa.atual::before { background: var(--cor-primaria-acao); border-color: var(--cor-primaria-acao); box-shadow: 0 0 0 3px rgba(191, 74, 5, .25); }
 
 /* Painel de pedidos (restaurante) */
@@ -70,7 +70,7 @@
 .tipo-pedido p { flex: 1 1 100%; margin: 2px 0 0; }
 
 /* Retirada no cartão do painel (também sai na impressão) */
-.pedido-retirada { font-weight: 800; font-size: 1.05rem; }
+.pedido-retirada { font-weight: 700; font-size: 1.05rem; }
 @media print { .pedido-retirada { color: #000; } }
 
 /* Cupom no carrinho */

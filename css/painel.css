@@ -6,7 +6,7 @@
 .mensagem.erro.card { background: #fde3e1; padding: 12px; border-radius: var(--raio); }
 .painel-cabecalho { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 8px 0 20px; }
 .painel-cabecalho h1 { margin-bottom: 6px; }
-.sobretitulo { color: var(--cor-primaria-texto); font-size: .72rem; font-weight: 800; letter-spacing: .12em; margin-bottom: 6px; }
+.sobretitulo { color: var(--cor-primaria-texto); font-size: .72rem; font-weight: 700; letter-spacing: .12em; margin-bottom: 6px; }
 .linha-titulo, .item-lista, .botoes-form { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .item-lista { padding: 12px 0; border-bottom: 1px solid var(--cor-borda); }
 .item-lista:last-child { border-bottom: 0; }
@@ -44,7 +44,7 @@
 .margem-media { color: #7A5206; }
 .margem-ruim { color: var(--cor-erro); }
 .resumo-custo .resumo-linha { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
-.resumo-custo .resumo-linha.total { font-weight: 800; border-top: 1px solid var(--cor-borda); margin-top: 6px; padding-top: 10px; }
+.resumo-custo .resumo-linha.total { font-weight: 700; border-top: 1px solid var(--cor-borda); margin-top: 6px; padding-top: 10px; }
 @media (max-width: 560px) {
   .linha-receita { grid-template-columns: 1fr 1fr; }
   .linha-receita select:first-child { grid-column: 1 / -1; }

@@ -208,3 +208,16 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--cor-primaria-acao); }
+
+/* ---------- Tipografia: escala única (Poppins 400/500/700) ----------
+   Título 28-37 · seção 19 · corpo 16 · apoio 14 · mínimo 12,5.
+   Peso 800 não existe na fonte carregada: vira 700 (sem negrito falso). */
+body { font-size: 16px; line-height: 1.55; }
+h1 { font-size: 1.75rem; letter-spacing: -.01em; }
+h2 { font-size: 1.19rem; letter-spacing: -.005em; }
+h3 { font-size: 1.05rem; }
+p { text-wrap: pretty; }
+.btn { font-weight: 600; letter-spacing: .01em; }
+input, select, textarea { font-size: 16px; } /* 16px evita zoom automático no iPhone */
+.texto-pequeno { font-size: .875rem; line-height: 1.5; }
+.preco, .resumo-linha, .opcao-preco, .indicacao-numeros strong { font-variant-numeric: tabular-nums; }
