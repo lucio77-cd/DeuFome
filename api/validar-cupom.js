@@ -3,12 +3,15 @@
 // É só uma PRÉVIA: quem decide de verdade é /api/criar-pedido, que valida o cupom de novo e soma o uso
 // dentro da transação do pedido. O desconto é sempre calculado aqui no servidor, com preços do Firestore.
 //
-// Corpo: { restauranteId, codigo, itens: [{ produtoId, quantidade }], tipo?: "entrega" | "retirada" }
+// Corpo: { restauranteId, codigo, itens: [{ produtoId, quantidade, opcoes?: [{ grupoId, opcaoId }] }],
+//          tipo?: "entrega" | "retirada" } — o subtotal já inclui os adicionais (api/_preco.js, mesma
+//          função do criar-pedido), então cupom percentual/fixo incide sobre base + opções.
 // Resposta 200: { ok, codigo, tipo, valor, subtotalCentavos, descontoCentavos, taxaCentavos, totalCentavos }
-// Erros: 400 (dados), 409 { codigo: "cupom_invalido" | "produto_indisponivel" }, 429 (muitas tentativas)
+// Erros: 400 (dados), 409 { codigo: "cupom_invalido" | "produto_indisponivel" | "opcoes_invalidas" }, 429
 
 const { ErroPedido, iniciarFirebase, hash, limitarPorJanela, janelaEsgotada, ipDoCliente, lerCorpo } = require("./_comum");
 const { normalizarCodigo, avaliarCupom } = require("./_cupom");
+const { agruparItens, precoDaLinha } = require("./_preco");
 
 const ID_RE = /^[A-Za-z0-9]{1,64}$/;
 const JANELA_MS = 10 * 60 * 1000;
@@ -35,24 +38,16 @@ async function validar(db, corpo, ip) {
     throw new ErroPedido(409, "Cupom inválido.", { codigo: "cupom_invalido" });
   }
 
-  if (!Array.isArray(corpo.itens) || corpo.itens.length < 1 || corpo.itens.length > 40) {
-    throw new ErroPedido(400, "O carrinho está vazio ou grande demais.");
-  }
-  const quantidades = new Map();
-  for (const item of corpo.itens) {
-    const produtoId = String((item && item.produtoId) || "");
-    const quantidade = item && item.quantidade;
-    if (!ID_RE.test(produtoId) || !Number.isInteger(quantidade) || quantidade < 1 || quantidade > MAX_POR_ITEM) {
-      throw new ErroPedido(400, "Item inválido no carrinho.");
-    }
-    quantidades.set(produtoId, (quantidades.get(produtoId) || 0) + quantidade);
-  }
+  // Linha = produto + opções (mesmo agrupamento do criar-pedido)
+  const agrupado = agruparItens(corpo.itens, { maxPorItem: MAX_POR_ITEM });
+  if (!agrupado.ok) throw new ErroPedido(400, agrupado.motivo);
+  const linhasPedidas = agrupado.linhas;
 
   await limitarPorJanela(db, "cupt_" + hash(ip), MAX_CONSULTAS_IP, JANELA_MS,
     "Muitas consultas de cupom. Aguarde alguns minutos e tente de novo.");
 
   const restRef = db.collection("restaurantes").doc(restauranteId);
-  const produtoRefs = [...quantidades.keys()].map((id) => restRef.collection("produtos").doc(id));
+  const produtoRefs = [...new Set(linhasPedidas.map((l) => l.produtoId))].map((id) => restRef.collection("produtos").doc(id));
   const [restSnap, cupomSnap, ...produtoSnaps] = await Promise.all([
     restRef.get(), restRef.collection("cupons").doc(codigo).get(), ...produtoRefs.map((r) => r.get())
   ]);
@@ -61,16 +56,21 @@ async function validar(db, corpo, ip) {
   }
   const rest = restSnap.data();
 
+  const produtoPorId = new Map(produtoSnaps.map((snap, i) => [produtoRefs[i].id, snap.exists ? snap.data() : null]));
   let subtotal = 0;
   const naoDisponiveis = [];
-  produtoSnaps.forEach((snap, i) => {
-    const p = snap.exists ? snap.data() : null;
-    if (!p || p.ativo !== true || p.disponivel !== true || !Number.isInteger(p.precoCentavos) || p.precoCentavos <= 0) {
-      naoDisponiveis.push(produtoRefs[i].id);
-      return;
+  for (const pedida of linhasPedidas) {
+    const produto = produtoPorId.get(pedida.produtoId);
+    if (!produto || produto.ativo !== true || produto.disponivel !== true
+      || !Number.isInteger(produto.precoCentavos) || produto.precoCentavos <= 0) {
+      if (!naoDisponiveis.includes(pedida.produtoId)) naoDisponiveis.push(pedida.produtoId);
+      continue;
     }
-    subtotal += p.precoCentavos * quantidades.get(produtoRefs[i].id);
-  });
+    const preco = precoDaLinha(produto, pedida.opcoes);
+    // Opção que não vale mais não é chute de cupom: não conta no limite de tentativas
+    if (!preco.ok) throw new ErroPedido(409, preco.motivo, { codigo: "opcoes_invalidas" });
+    subtotal += preco.precoUnitarioCentavos * pedida.quantidade;
+  }
   if (naoDisponiveis.length) {
     throw new ErroPedido(409, "Alguns itens não estão mais disponíveis.", { codigo: "produto_indisponivel", produtoIds: naoDisponiveis });
   }

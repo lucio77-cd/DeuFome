@@ -5,7 +5,7 @@ import { $, criar, formatarMoeda, mensagemErroFirebase, toast } from "./utils.js
 import { statusRestaurante, textoTaxa, textoHorario } from "./cliente.js";
 import { avisarSeNavegadorEmbutido } from "./aviso-navegador.js";
 import { lerFavoritos, alternarFavorito } from "./favoritos.js";
-import { lerCarrinho, adicionar, carrinhoDeOutroRestaurante, totalDeItens, subtotalCentavos, MAX_POR_ITEM, MAX_UNIDADES } from "./carrinho.js";
+import { lerCarrinho, adicionar, carrinhoDeOutroRestaurante, totalDeItens, subtotalCentavos, gruposValidos, chaveLinha, MAX_POR_ITEM, MAX_UNIDADES } from "./carrinho.js";
 import { collection, doc, getDoc, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const conteudo = $("#conteudo");
@@ -89,7 +89,7 @@ function desenhar(id, restaurante, categorias, produtos) {
           const pausado = p.disponivel === false;
           let acao = "";
           if (pausado) acao = criar("span", { class: "selo selo-aviso", texto: "Indisponível" });
-          else if (status.aberto) acao = criar("button", { class: "btn btn-pequeno", type: "button", texto: "Adicionar", "data-produto": p.id });
+          else if (status.aberto) acao = criar("button", { class: "btn btn-pequeno", type: "button", texto: (gruposValidos(p) || []).length ? "Escolher" : "Adicionar", "data-produto": p.id });
           const favorito = favoritos.has(p.id);
           return criar("div", { class: "produto" + (pausado ? " indisponivel" : "") },
             criar("div", { class: "produto-info" },
@@ -100,7 +100,9 @@ function desenhar(id, restaurante, categorias, produtos) {
                   "aria-pressed": String(favorito), "aria-label": `${favorito ? "Tirar dos" : "Adicionar aos"} favoritos: ${p.nome}`,
                   texto: favorito ? "♥" : "♡"
                 })),
-              p.descricao ? criar("p", { class: "texto-suave", texto: p.descricao }) : ""),
+              p.descricao ? criar("p", { class: "texto-suave", texto: p.descricao }) : "",
+              (gruposValidos(p) || []).length
+                ? criar("p", { class: "texto-suave produto-adicionais", texto: "Com adicionais para escolher" }) : ""),
             criar("div", { class: "produto-preco" },
               criar("span", { texto: formatarMoeda(p.precoCentavos) }),
               acao));
@@ -124,7 +126,116 @@ conteudo.addEventListener("click", (evento) => {
   toast(ligado ? "Adicionado aos favoritos." : "Removido dos favoritos.", "sucesso", 1200);
 });
 
-// Clique em "Adicionar"
+// ---------- Adicionais: escolha das opções do produto ----------
+// Produto com grupos abre esta janela: radio quando o máximo é 1, checkbox quando é mais.
+// O preço atualiza a cada toque e o botão só libera com mínimo/máximo respeitados.
+let escolhaAtual = null; // { produto, grupos, dialogo }
+
+function opcoesEscolhidas(dialogo) {
+  return [...dialogo.querySelectorAll("input[data-opcao]:checked")].map((input) => ({
+    grupoId: input.dataset.grupo, grupoNome: input.dataset.grupoNome,
+    opcaoId: input.dataset.opcao, nome: input.dataset.nome,
+    precoCentavos: Number(input.dataset.preco) || 0
+  }));
+}
+
+function atualizarEscolha() {
+  if (!escolhaAtual) return;
+  const { produto, grupos, dialogo } = escolhaAtual;
+  const escolhidas = opcoesEscolhidas(dialogo);
+  let valido = true;
+  for (const grupo of grupos) {
+    const quantas = escolhidas.filter((o) => o.grupoId === grupo.id).length;
+    if (quantas < grupo.minimo || quantas > grupo.maximo) valido = false;
+    const aviso = dialogo.querySelector(`[data-aviso-grupo="${grupo.id}"]`);
+    if (aviso) {
+      aviso.textContent = quantas < grupo.minimo
+        ? `Escolha ${grupo.minimo === 1 ? "1 opção" : `${grupo.minimo} opções`}`
+        : grupo.maximo > 1 ? `Até ${grupo.maximo}` : "";
+    }
+  }
+  const total = produto.precoCentavos + escolhidas.reduce((soma, o) => soma + o.precoCentavos, 0);
+  dialogo.querySelector("[data-total-escolha]").textContent = formatarMoeda(total);
+  dialogo.querySelector("[data-confirmar-escolha]").disabled = !valido;
+}
+
+function abrirEscolha(produto, grupos) {
+  fecharEscolha();
+  const dialogo = criar("dialog", { class: "dialogo-opcoes", "aria-label": `Opções de ${produto.nome}` },
+    criar("form", { method: "dialog", class: "dialogo-conteudo" },
+      criar("div", { class: "dialogo-cabecalho" },
+        criar("div", {},
+          criar("strong", { texto: produto.nome }),
+          produto.descricao ? criar("p", { class: "texto-suave", texto: produto.descricao }) : ""),
+        criar("button", { class: "btn btn-secundario btn-pequeno", type: "button", texto: "✕", "data-fechar-escolha": "1", "aria-label": "Fechar" })),
+      ...grupos.map((grupo) => criar("fieldset", { class: "grupo-opcoes" },
+        criar("legend", {},
+          criar("strong", { texto: grupo.nome }), " ",
+          criar("small", { class: "texto-suave", "data-aviso-grupo": grupo.id, texto: "" })),
+        ...grupo.opcoes.map((opcao) => criar("label", { class: "opcao-linha" },
+          criar("input", {
+            type: grupo.maximo === 1 ? "radio" : "checkbox",
+            name: `grupo-${grupo.id}`,
+            "data-grupo": grupo.id, "data-grupo-nome": grupo.nome,
+            "data-opcao": opcao.id, "data-nome": opcao.nome, "data-preco": String(opcao.precoCentavos)
+          }),
+          criar("span", { class: "opcao-nome", texto: opcao.nome }),
+          criar("span", { class: "opcao-preco", texto: opcao.precoCentavos > 0 ? `+ ${formatarMoeda(opcao.precoCentavos)}` : "Grátis" }))))),
+      criar("button", {
+        class: "btn btn-bloco", type: "button", "data-confirmar-escolha": "1"
+      }, "Adicionar · ", criar("span", { "data-total-escolha": "1", texto: formatarMoeda(produto.precoCentavos) }))));
+  document.body.append(dialogo);
+  escolhaAtual = { produto, grupos, dialogo };
+  dialogo.addEventListener("change", (evento) => {
+    const input = evento.target.closest("input[data-opcao]");
+    if (!input) return;
+    // Acima do máximo: desfaz o toque e avisa, em vez de deixar o botão travado sem explicação
+    const grupo = grupos.find((g) => g.id === input.dataset.grupo);
+    if (grupo && input.checked && grupo.maximo > 1) {
+      const marcadas = dialogo.querySelectorAll(`input[data-grupo="${grupo.id}"]:checked`).length;
+      if (marcadas > grupo.maximo) {
+        input.checked = false;
+        toast(`Em "${grupo.nome}" dá para escolher no máximo ${grupo.maximo}.`, "aviso", 2500);
+      }
+    }
+    atualizarEscolha();
+  });
+  dialogo.addEventListener("click", (evento) => {
+    if (evento.target.closest("[data-fechar-escolha]")) return fecharEscolha();
+    if (evento.target.closest("[data-confirmar-escolha]")) {
+      const escolhidas = opcoesEscolhidas(dialogo);
+      fecharEscolha();
+      adicionarAoCarrinho(produto, escolhidas);
+    }
+  });
+  dialogo.addEventListener("close", () => { if (escolhaAtual && escolhaAtual.dialogo === dialogo) escolhaAtual = null; dialogo.remove(); });
+  atualizarEscolha();
+  if (typeof dialogo.showModal === "function") dialogo.showModal();
+  else dialogo.setAttribute("open", "");
+}
+
+function fecharEscolha() {
+  if (!escolhaAtual) return;
+  const { dialogo } = escolhaAtual;
+  escolhaAtual = null;
+  if (dialogo.open && typeof dialogo.close === "function") dialogo.close();
+  dialogo.remove();
+}
+
+function adicionarAoCarrinho(produto, opcoes) {
+  const atual = lerCarrinho();
+  const chave = chaveLinha({ produtoId: produto.id, opcoes });
+  const linha = atual.restauranteId === contexto.id ? atual.itens.find((i) => chaveLinha(i) === chave) : null;
+  if (atual.restauranteId === contexto.id && (totalDeItens(atual) >= MAX_UNIDADES || (linha && linha.quantidade >= MAX_POR_ITEM))) {
+    toast(`Limite do pedido: até ${MAX_POR_ITEM} unidades por item e ${MAX_UNIDADES} no total.`, "aviso", 3000);
+    return;
+  }
+  adicionar({ id: contexto.id, nome: contexto.nome }, produto, opcoes);
+  toast(`${produto.nome} adicionado.`, "sucesso", 1500);
+  atualizarBarra();
+}
+
+// Clique em "Adicionar" / "Escolher"
 conteudo.addEventListener("click", (evento) => {
   const botao = evento.target.closest("button[data-produto]");
   if (!botao || !contexto) return;
@@ -134,15 +245,9 @@ conteudo.addEventListener("click", (evento) => {
     const outro = lerCarrinho().restauranteNome || "outro restaurante";
     if (!confirm(`Seu carrinho tem itens de "${outro}". Esvaziar e começar um carrinho em "${contexto.nome}"?`)) return;
   }
-  const atual = lerCarrinho();
-  const linha = atual.restauranteId === contexto.id ? atual.itens.find((i) => i.produtoId === produto.id) : null;
-  if (atual.restauranteId === contexto.id && (totalDeItens(atual) >= MAX_UNIDADES || (linha && linha.quantidade >= MAX_POR_ITEM))) {
-    toast(`Limite do pedido: até ${MAX_POR_ITEM} unidades por item e ${MAX_UNIDADES} no total.`, "aviso", 3000);
-    return;
-  }
-  adicionar({ id: contexto.id, nome: contexto.nome }, produto);
-  toast(`${produto.nome} adicionado.`, "sucesso", 1500);
-  atualizarBarra();
+  const grupos = gruposValidos(produto);
+  if (grupos && grupos.length) return abrirEscolha(produto, grupos);
+  adicionarAoCarrinho(produto, []);
 });
 
 async function carregar() {

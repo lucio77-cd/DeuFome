@@ -17,6 +17,9 @@ let carga = 0;          // muda a cada login/logout/troca de restaurante: respos
 let restauranteId = "";
 let categorias = [];
 let produtos = [];
+// Editor de adicionais do produto: [{ id, nome, minimo, maximo, opcoes: [{ id, nome, precoTexto }] }]
+// O id de grupo/opção existente é preservado ao editar (o custo da opção aponta para ele).
+let gruposEditor = [];
 
 // ---------- Utilitários de tela ----------
 // Enquanto carrega, o conteúdo fica bloqueado: ninguém salva com dados de outro restaurante na tela
@@ -337,10 +340,145 @@ $("#listaCategorias").addEventListener("click", (evento) => {
 function limparProdutoForm() {
   $("#produtoForm").reset();
   $("#produtoId").value = "";
+  gruposEditor = [];
+  desenharGrupos();
   $("#produtoDisponivel").checked = true;
   $("#salvarProduto").textContent = "Salvar produto";
   $("#cancelarEdicao").classList.add("oculto");
 }
+
+
+// ---------- Adicionais: editor de grupos/opções do produto ----------
+function novoIdOpcao(prefixo) {
+  const bytes = new Uint8Array(6);
+  if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  return prefixo + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function desenharGrupos() {
+  const area = $("#listaGrupos");
+  if (!gruposEditor.length) {
+    area.replaceChildren(criar("p", { class: "texto-suave", texto: "Nenhum grupo de opções neste produto." }));
+    return;
+  }
+  area.replaceChildren(...gruposEditor.map((grupo, g) => criar("div", { class: "grupo-editor" },
+    criar("div", { class: "grupo-editor-cabecalho" },
+      criar("div", { class: "campo" },
+        criar("label", { texto: "Nome do grupo" }),
+        criar("input", {
+          value: grupo.nome, maxlength: "60", placeholder: "Ex.: Ponto da carne",
+          "data-grupo-campo": "nome", "data-grupo": String(g), "aria-label": "Nome do grupo"
+        })),
+      criar("button", {
+        class: "btn btn-perigo btn-pequeno", type: "button", texto: "Remover grupo",
+        "data-remover-grupo": String(g)
+      })),
+    criar("div", { class: "grade-dois" },
+      criar("div", { class: "campo" },
+        criar("label", { texto: "Mínimo de escolhas" }),
+        criar("input", {
+          value: String(grupo.minimo), inputmode: "numeric", type: "number", min: "0", max: "30",
+          "data-grupo-campo": "minimo", "data-grupo": String(g), "aria-label": "Mínimo de escolhas"
+        })),
+      criar("div", { class: "campo" },
+        criar("label", { texto: "Máximo de escolhas" }),
+        criar("input", {
+          value: String(grupo.maximo), inputmode: "numeric", type: "number", min: "1", max: "30",
+          "data-grupo-campo": "maximo", "data-grupo": String(g), "aria-label": "Máximo de escolhas"
+        }))),
+    ...grupo.opcoes.map((opcao, o) => criar("div", { class: "opcao-editor" },
+      criar("input", {
+        value: opcao.nome, maxlength: "60", placeholder: "Opção (ex.: Bacon)",
+        "data-opcao-campo": "nome", "data-grupo": String(g), "data-opcao": String(o), "aria-label": "Nome da opção"
+      }),
+      criar("input", {
+        value: opcao.precoTexto, inputmode: "decimal", placeholder: "Preço R$ (0 = grátis)",
+        "data-opcao-campo": "precoTexto", "data-grupo": String(g), "data-opcao": String(o), "aria-label": "Preço da opção em reais"
+      }),
+      criar("button", {
+        class: "btn btn-perigo btn-pequeno", type: "button", texto: "✕",
+        "data-remover-opcao": String(o), "data-grupo": String(g), "aria-label": "Remover opção"
+      }))),
+    criar("button", {
+      class: "btn btn-secundario btn-pequeno", type: "button", texto: "+ Adicionar opção",
+      "data-add-opcao": String(g)
+    }))));
+}
+
+// Grupos do editor -> formato gravado no produto, validado. Erro vira mensagem clara.
+// ATENÇÃO: mesmos limites de gruposDoProduto() em api/_preco.js.
+function gruposParaSalvar() {
+  if (gruposEditor.length > 10) throw new Error("No máximo 10 grupos de opções por produto.");
+  return gruposEditor.map((grupo) => {
+    const nome = grupo.nome.trim();
+    if (!nome || nome.length > 60) throw new Error("Cada grupo de opções precisa de um nome (até 60 letras).");
+    const minimo = Number(grupo.minimo);
+    const maximo = Number(grupo.maximo);
+    if (!Number.isInteger(minimo) || !Number.isInteger(maximo) || minimo < 0 || maximo < 1 || maximo > 30) {
+      throw new Error(`Grupo "${nome}": mínimo e máximo precisam ser números inteiros (máximo de 1 a 30).`);
+    }
+    if (minimo > maximo) throw new Error(`Grupo "${nome}": o mínimo não pode ser maior que o máximo.`);
+    if (!grupo.opcoes.length || grupo.opcoes.length > 30) {
+      throw new Error(`Grupo "${nome}": precisa de 1 a 30 opções.`);
+    }
+    if (minimo > grupo.opcoes.length) {
+      throw new Error(`Grupo "${nome}": o mínimo (${minimo}) é maior que o número de opções (${grupo.opcoes.length}).`);
+    }
+    const opcoes = grupo.opcoes.map((opcao) => {
+      const nomeOpcao = opcao.nome.trim();
+      if (!nomeOpcao || nomeOpcao.length > 60) throw new Error(`Grupo "${nome}": cada opção precisa de um nome.`);
+      const precoCentavos = opcao.precoTexto.trim() === "" ? 0 : paraCentavos(opcao.precoTexto);
+      if (precoCentavos === null || precoCentavos < 0 || precoCentavos > PRECO_MAXIMO) {
+        throw new Error(`Opção "${nomeOpcao}": preço inválido (de R$ 0,00 a R$ 10.000,00).`);
+      }
+      return { id: opcao.id, nome: nomeOpcao, precoCentavos };
+    });
+    return { id: grupo.id, nome, minimo, maximo, opcoes };
+  });
+}
+
+$("#addGrupo").addEventListener("click", () => {
+  if (gruposEditor.length >= 10) { toast("No máximo 10 grupos de opções por produto.", "aviso"); return; }
+  gruposEditor.push({
+    id: novoIdOpcao("g_"), nome: "", minimo: 0, maximo: 1,
+    opcoes: [{ id: novoIdOpcao("o_"), nome: "", precoTexto: "" }]
+  });
+  desenharGrupos();
+});
+$("#listaGrupos").addEventListener("input", (evento) => {
+  const campoGrupo = evento.target.dataset.grupoCampo;
+  const campoOpcao = evento.target.dataset.opcaoCampo;
+  const grupo = gruposEditor[Number(evento.target.dataset.grupo)];
+  if (!grupo) return;
+  // Atualiza o estado sem redesenhar: redesenhar tiraria o foco de quem está digitando
+  if (campoGrupo) grupo[campoGrupo] = evento.target.value;
+  else if (campoOpcao) {
+    const opcao = grupo.opcoes[Number(evento.target.dataset.opcao)];
+    if (opcao) opcao[campoOpcao] = evento.target.value;
+  }
+});
+$("#listaGrupos").addEventListener("click", (evento) => {
+  const removerGrupo = evento.target.closest("button[data-remover-grupo]");
+  const removerOpcao = evento.target.closest("button[data-remover-opcao]");
+  const addOpcao = evento.target.closest("button[data-add-opcao]");
+  if (removerGrupo) {
+    gruposEditor.splice(Number(removerGrupo.dataset.removerGrupo), 1);
+    return desenharGrupos();
+  }
+  if (removerOpcao) {
+    const grupo = gruposEditor[Number(removerOpcao.dataset.grupo)];
+    if (grupo) grupo.opcoes.splice(Number(removerOpcao.dataset.removerOpcao), 1);
+    return desenharGrupos();
+  }
+  if (addOpcao) {
+    const grupo = gruposEditor[Number(addOpcao.dataset.addOpcao)];
+    if (!grupo) return;
+    if (grupo.opcoes.length >= 30) { toast("No máximo 30 opções por grupo.", "aviso"); return; }
+    grupo.opcoes.push({ id: novoIdOpcao("o_"), nome: "", precoTexto: "" });
+    desenharGrupos();
+  }
+});
 
 $("#produtoForm").addEventListener("submit", (evento) => {
   evento.preventDefault();
@@ -360,10 +498,13 @@ $("#produtoForm").addEventListener("submit", (evento) => {
       throw new Error("Preço inválido (de R$ 0,01 a R$ 10.000,00).");
     }
 
+    const grupos = gruposParaSalvar(); // valida; erro mostra a mensagem e não salva
     const dados = {
       nome, descricao, precoCentavos, categoriaId,
       disponivel: $("#produtoDisponivel").checked,
       ativo: true,
+      // Lista vazia apaga os adicionais de um produto que tinha grupos
+      grupos,
       atualizadoEm: serverTimestamp()
     };
     if (produtoId) {
@@ -425,7 +566,7 @@ function renderProdutos() {
 
     area.append(criar("article", { class: "item-lista produto-linha" },
       criar("div", {}, titulo, " ", ...selos,
-        criar("small", { texto: `${cat ? cat.nome : "Sem categoria"} · ${formatarMoeda(produto.precoCentavos)}` })),
+        criar("small", { texto: `${cat ? cat.nome : "Sem categoria"} · ${formatarMoeda(produto.precoCentavos)}${Array.isArray(produto.grupos) && produto.grupos.length ? " · com adicionais" : ""}` })),
       criar("div", { class: "acoes-item" }, ...acoes)
     ));
   });
@@ -440,6 +581,14 @@ function editarProduto(produto) {
   $("#produtoPreco").value = centavosParaTexto(produto.precoCentavos);
   $("#produtoCategoria").value = produto.categoriaId || "";
   $("#produtoDisponivel").checked = produto.disponivel !== false;
+  gruposEditor = (Array.isArray(produto.grupos) ? produto.grupos : []).map((grupo) => ({
+    id: grupo.id, nome: grupo.nome || "", minimo: grupo.minimo ?? 0, maximo: grupo.maximo ?? 1,
+    opcoes: (Array.isArray(grupo.opcoes) ? grupo.opcoes : []).map((opcao) => ({
+      id: opcao.id, nome: opcao.nome || "",
+      precoTexto: opcao.precoCentavos ? centavosParaTexto(opcao.precoCentavos) : ""
+    }))
+  }));
+  desenharGrupos();
   $("#salvarProduto").textContent = "Salvar alterações";
   $("#cancelarEdicao").classList.remove("oculto");
   $("#produtoNome").focus();

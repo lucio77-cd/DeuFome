@@ -49,3 +49,17 @@
   .linha-receita select:first-child { grid-column: 1 / -1; }
   .linha-receita .btn { grid-column: 1 / -1; }
 }
+
+/* Adicionais: editor de grupos/opções no formulário do produto */
+.editor-grupos { border-top: 1px solid var(--cor-borda); margin: 14px 0; padding-top: 10px; }
+.editor-grupos h3 { margin: 0 0 4px; font-size: 1rem; }
+.editor-grupos > p { margin: 0 0 10px; font-size: .9rem; }
+.grupo-editor { border: 1px solid var(--cor-borda); border-radius: var(--raio); padding: 12px; margin-bottom: 10px; }
+.grupo-editor-cabecalho { display: flex; align-items: flex-end; gap: 10px; }
+.grupo-editor-cabecalho .campo { flex: 1; }
+.opcao-editor { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+@media (max-width: 560px) {
+  .grupo-editor-cabecalho { flex-direction: column; align-items: stretch; }
+  .opcao-editor { grid-template-columns: 1fr auto; }
+  .opcao-editor input:first-child { grid-column: 1 / -1; }
+}

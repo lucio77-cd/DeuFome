@@ -1,5 +1,6 @@
 // Deu Fome — POST /api/criar-pedido (função serverless da Vercel)
-// O cliente manda só IDs e quantidades. Preço, taxa e total são calculados AQUI, lendo o Firestore
+// O cliente manda só IDs, quantidades e IDs das opções de adicionais. Preço (base + opções, via
+// api/_preco.js), taxa e total são calculados AQUI, lendo o Firestore
 // com a conta de serviço (variável de ambiente FIREBASE_SERVICE_ACCOUNT). As regras do Firestore
 // negam a criação de pedido pelo navegador: só esta função grava pedidos.
 //
@@ -19,6 +20,7 @@ const {
 const { gravarResumo } = require("./_status");
 const { diaSP, FAIXAS_ETARIAS, COMO_CONHECEU } = require("./_status-regras");
 const { normalizarCodigo, avaliarCupom } = require("./_cupom");
+const { agruparItens, precoDaLinha, custoDaLinha, chaveLinha } = require("./_preco");
 const { lerConfig, normalizarCodigo: normalizarCodigoIndicacao, descontoDePontos } = require("./_indicacao");
 
 const FUSO = "America/Sao_Paulo";
@@ -104,25 +106,11 @@ async function criarPedido(db, corpo, ip, clienteUid) {
   if (!PEDIDO_ID_RE.test(chave)) throw new ErroPedido(400, "Código do pedido inválido. Recarregue a página.");
   const pedidoId = idPublicoDoPedido(restauranteId, chave);
 
-  if (!Array.isArray(corpo.itens) || corpo.itens.length < 1 || corpo.itens.length > 40) {
-    throw new ErroPedido(400, "O carrinho está vazio ou grande demais.");
-  }
-  // Soma as quantidades por produto (o mesmo produto pode vir em linhas repetidas)
-  const quantidades = new Map();
-  for (const item of corpo.itens) {
-    const produtoId = String((item && item.produtoId) || "");
-    const quantidade = item && item.quantidade;
-    if (!ID_RE.test(produtoId) || !Number.isInteger(quantidade) || quantidade < 1 || quantidade > MAX_POR_ITEM) {
-      throw new ErroPedido(400, "Item inválido no carrinho.");
-    }
-    quantidades.set(produtoId, (quantidades.get(produtoId) || 0) + quantidade);
-  }
-  let unidades = 0;
-  for (const q of quantidades.values()) {
-    if (q > MAX_POR_ITEM) throw new ErroPedido(400, `Máximo de ${MAX_POR_ITEM} unidades por item.`);
-    unidades += q;
-  }
-  if (unidades > MAX_UNIDADES) throw new ErroPedido(400, "Quantidade de itens acima do permitido.");
+  // Linha = produto + conjunto de opções: o mesmo produto com opções diferentes são linhas
+  // separadas; linhas repetidas com as mesmas opções agrupam (api/_preco.js).
+  const agrupado = agruparItens(corpo.itens, { maxPorItem: MAX_POR_ITEM, maxUnidades: MAX_UNIDADES });
+  if (!agrupado.ok) throw new ErroPedido(400, agrupado.motivo);
+  const linhasPedidas = agrupado.linhas;
 
   const cliente = corpo.cliente || {};
   const entrega = corpo.entrega || {};
@@ -171,7 +159,9 @@ async function criarPedido(db, corpo, ip, clienteUid) {
   // "Impressão" do conteúdo do pedido: um reenvio com a MESMA chave mas dados diferentes não pode devolver
   // o pedido antigo como se fosse o novo (o navegador já troca a chave, isto é a defesa do servidor).
   const assinatura = hash(JSON.stringify([
-    restauranteId, [...quantidades.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)),
+    restauranteId,
+    linhasPedidas.map((l) => [chaveLinha(l.produtoId, l.opcoes), l.quantidade])
+      .sort((a, b) => (a[0] < b[0] ? -1 : 1)),
     nome, telefone, tipoPedido, endereco, referencia, observacao, forma, trocoPara, codigoCupom, totalEsperado, consentimento, analise,
     codigoIndicacao, usarPontos
   ]));
@@ -186,7 +176,8 @@ async function criarPedido(db, corpo, ip, clienteUid) {
   const limiteContaRef = db.collection("_limites").doc("uid_" + hash(clienteUid));
   // Índice privado "Meus pedidos" do cliente (só o link do pedido; sem endereço nem telefone)
   const indiceRef = db.collection("clientes").doc(clienteUid).collection("pedidos").doc(pedidoId);
-  const produtoRefs = [...quantidades.keys()].map((id) => restRef.collection("produtos").doc(id));
+  const produtoIds = [...new Set(linhasPedidas.map((l) => l.produtoId))];
+  const produtoRefs = produtoIds.map((id) => restRef.collection("produtos").doc(id));
   // Receitas (privadas) guardam o custo de cada produto; o custo é COPIADO para o pedido na hora da venda
   const receitaRefs = produtoRefs.map((ref) => restRef.collection("receitas").doc(ref.id));
   const cupomRef = codigoCupom ? restRef.collection("cupons").doc(codigoCupom) : null;
@@ -253,25 +244,34 @@ async function criarPedido(db, corpo, ip, clienteUid) {
       });
     }
 
-    // Produtos: precisam existir, estar ativos (não arquivados) e disponíveis (não pausados)
+    // Produtos: precisam existir, estar ativos (não arquivados) e disponíveis (não pausados).
+    // Cada linha pedida é precificada com as opções atuais do produto (api/_preco.js).
+    const produtoPorId = new Map();
+    const receitaPorId = new Map();
+    produtoSnaps.forEach((snap, i) => {
+      produtoPorId.set(produtoRefs[i].id, snap.exists ? snap.data() : null);
+      receitaPorId.set(produtoRefs[i].id, receitaSnaps[i].exists ? receitaSnaps[i].data() : null);
+    });
     const naoDisponiveis = [];
     const linhas = [];
-    produtoSnaps.forEach((snap, i) => {
-      const produtoId = produtoRefs[i].id;
-      const p = snap.exists ? snap.data() : null;
+    for (const pedida of linhasPedidas) {
+      const p = produtoPorId.get(pedida.produtoId);
       if (!p || p.ativo !== true || p.disponivel !== true || !Number.isInteger(p.precoCentavos) || p.precoCentavos <= 0) {
-        naoDisponiveis.push(produtoId);
-        return;
+        if (!naoDisponiveis.includes(pedida.produtoId)) naoDisponiveis.push(pedida.produtoId);
+        continue;
       }
-      // Custo unitário (micro) congelado agora: se o preço do ingrediente mudar depois, este pedido não muda
-      const receita = receitaSnaps[i].exists ? receitaSnaps[i].data() : null;
-      const custoUnitarioMicro = receita && Number.isInteger(receita.custoMicro) && receita.custoMicro >= 0
-        ? receita.custoMicro : null;
+      const preco = precoDaLinha(p, pedida.opcoes);
+      if (!preco.ok) throw new ErroPedido(409, preco.motivo, { codigo: "opcoes_invalidas" });
+      // Custo unitário (micro) congelado agora: base + opções escolhidas. Opção paga sem custo
+      // cadastrado na receita privada deixa a linha sem custo (pedido fora da margem).
+      const custoUnitarioMicro = custoDaLinha(receitaPorId.get(pedida.produtoId), preco.opcoes);
       linhas.push({
-        produtoId, nome: p.nome, precoCentavos: p.precoCentavos, custoUnitarioMicro,
-        quantidade: quantidades.get(produtoId), categoriaId: p.categoriaId
+        produtoId: pedida.produtoId, nome: p.nome,
+        precoBaseCentavos: preco.precoBaseCentavos, precoCentavos: preco.precoUnitarioCentavos,
+        opcoes: preco.opcoes, custoUnitarioMicro,
+        quantidade: pedida.quantidade, categoriaId: p.categoriaId
       });
-    });
+    }
 
     // A categoria do produto também precisa estar ativa (senão ele nem aparece no cardápio)
     const categoriaIds = [...new Set(linhas.map((l) => l.categoriaId))];
@@ -284,8 +284,9 @@ async function criarPedido(db, corpo, ip, clienteUid) {
     }
     const validas = [];
     for (const linha of linhas) {
-      if (categoriasInativas.has(linha.categoriaId)) naoDisponiveis.push(linha.produtoId);
-      else validas.push(linha);
+      if (categoriasInativas.has(linha.categoriaId)) {
+        if (!naoDisponiveis.includes(linha.produtoId)) naoDisponiveis.push(linha.produtoId);
+      } else validas.push(linha);
     }
     if (naoDisponiveis.length) {
       throw new ErroPedido(409, "Alguns itens não estão mais disponíveis.", {
@@ -294,10 +295,14 @@ async function criarPedido(db, corpo, ip, clienteUid) {
     }
 
     // Preços SEMPRE vêm do Firestore
+    // precoCentavos é o unitário FINAL da linha (base + opções); precoBaseCentavos guarda a base
+    // e opcoes é a cópia do que foi escolhido (nomes e preços congelados na venda).
     const itens = validas.map((l) => ({
-      produtoId: l.produtoId, nome: l.nome, precoCentavos: l.precoCentavos,
+      produtoId: l.produtoId, nome: l.nome,
+      precoBaseCentavos: l.precoBaseCentavos, precoCentavos: l.precoCentavos,
+      opcoes: l.opcoes,
       quantidade: l.quantidade, subtotalCentavos: l.precoCentavos * l.quantidade,
-      custoUnitarioMicro: l.custoUnitarioMicro // null se o produto ainda não tem receita (só o restaurante vê)
+      custoUnitarioMicro: l.custoUnitarioMicro // null sem receita ou com opção paga sem custo (só o restaurante vê)
     }));
     const custoCompleto = itens.every((i) => i.custoUnitarioMicro !== null);
     const custoTotalMicro = custoCompleto
@@ -434,7 +439,10 @@ async function criarPedido(db, corpo, ip, clienteUid) {
       status: "novo",
       restauranteNome: rest.nome,
       primeiroNome: nome.split(" ")[0].slice(0, 30),
-      itens: itens.map((i) => ({ nome: i.nome, quantidade: i.quantidade, subtotalCentavos: i.subtotalCentavos })),
+      itens: itens.map((i) => ({
+        nome: i.nome, quantidade: i.quantidade, subtotalCentavos: i.subtotalCentavos,
+        opcoes: i.opcoes // nomes/preços das opções (público, igual ao cardápio): sem custo, sem dados pessoais
+      })),
       subtotalCentavos: subtotal,
       descontoCentavos: descontoTotal,
       descontoCupomCentavos: desconto,

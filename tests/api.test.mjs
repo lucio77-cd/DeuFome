@@ -791,3 +791,175 @@ test("primeiro acesso sem falar de retirada: nasce desligada e sem endereço", a
   assert.equal(rest.aceitaRetirada, false);
   assert.equal(rest.endereco, "");
 });
+
+// ---------- Adicionais da lanchonete ----------
+// X-Salada (p1) 1500 com ponto da carne (1 de 1, grátis), tirar ingrediente (grátis) e
+// extras pagos (máx. 2): queijo 300, bacon 500, ovo 200. Suco (p2) 600, sem grupos.
+const GRUPOS_LANCHE = [
+  {
+    id: "g_ponto", nome: "Ponto da carne", minimo: 1, maximo: 1,
+    opcoes: [
+      { id: "o_mal", nome: "Malpassada", precoCentavos: 0 },
+      { id: "o_ponto", nome: "Ao ponto", precoCentavos: 0 },
+      { id: "o_bem", nome: "Bem passada", precoCentavos: 0 }
+    ]
+  },
+  {
+    id: "g_tirar", nome: "Tirar ingrediente", minimo: 0, maximo: 3,
+    opcoes: [
+      { id: "o_semcebola", nome: "Sem cebola", precoCentavos: 0 },
+      { id: "o_semalface", nome: "Sem alface", precoCentavos: 0 }
+    ]
+  },
+  {
+    id: "g_extras", nome: "Extras", minimo: 0, maximo: 2,
+    opcoes: [
+      { id: "o_queijo", nome: "Queijo extra", precoCentavos: 300 },
+      { id: "o_bacon", nome: "Bacon", precoCentavos: 500 },
+      { id: "o_ovo", nome: "Ovo", precoCentavos: 200 }
+    ]
+  }
+];
+const semearAdicionais = () => banco.gravar(`${R}/produtos/p1`, {
+  nome: "X-Salada", precoCentavos: 1500, ativo: true, disponivel: true, categoriaId: "cat1", grupos: GRUPOS_LANCHE
+});
+const ESCOLHA = [
+  { grupoId: "g_ponto", opcaoId: "o_ponto" },
+  { grupoId: "g_tirar", opcaoId: "o_semcebola" },
+  { grupoId: "g_extras", opcaoId: "o_bacon" }
+]; // 1500 + 500 = 2000 por unidade
+const pedirCom = (n, itens, total, extra = {}) => chamar(criarPedido, {
+  corpo: corpoPedido(chaveDe(n), { itens, totalEsperadoCentavos: total, ...extra }),
+  ip: `10.8.0.${n}`, token: `cli${n}`
+});
+
+test("adicionais: ponto + tirar + bacon precificam no servidor e a cópia fica no pedido e no acompanhamento", async () => {
+  semearAdicionais();
+  banco.gravar(`${R}/receitas/p1`, { itens: [], custoExtraMicro: 0, custoMicro: 6000000, custosOpcoes: { o_bacon: 1800000 } });
+  banco.gravar(`${R}/receitas/p2`, { itens: [], custoExtraMicro: 0, custoMicro: 2000000 });
+  // 1 x (1500+500) + 1 suco 600 + entrega 500 = 3100
+  const r = await pedirCom(1, [
+    { produtoId: "p1", quantidade: 1, opcoes: ESCOLHA },
+    { produtoId: "p2", quantidade: 1 }
+  ], 3100);
+  assert.equal(r.codigo, 201, JSON.stringify(r.corpo));
+  assert.equal(r.corpo.totalCentavos, 3100);
+  const p = pedidoDoc(r.corpo.pedidoId);
+  assert.equal(p.subtotalCentavos, 2600);
+  const lanche = p.itens.find((i) => i.produtoId === "p1");
+  assert.equal(lanche.precoBaseCentavos, 1500);
+  assert.equal(lanche.precoCentavos, 2000); // unitário final da linha
+  assert.equal(lanche.subtotalCentavos, 2000);
+  assert.deepEqual(lanche.opcoes.map((o) => o.nome), ["Ao ponto", "Sem cebola", "Bacon"]);
+  assert.equal(lanche.custoUnitarioMicro, 7800000); // base 6,00 + bacon 1,80; grátis sem custo = 0
+  assert.equal(p.custoCompleto, true);
+  const acomp = acompDoc(r.corpo.pedidoId);
+  assert.deepEqual(acomp.itens.find((i) => i.nome === "X-Salada").opcoes.map((o) => o.nome),
+    ["Ao ponto", "Sem cebola", "Bacon"]);
+  assert.ok(!JSON.stringify(acomp).includes("custo"), "custo não vaza para o acompanhamento público");
+});
+
+test("adicionais: mesmo produto com opções diferentes são 2 linhas; iguais agrupam", async () => {
+  semearAdicionais();
+  const bemPassada = [{ grupoId: "g_ponto", opcaoId: "o_bem" }];
+  // 2 x 2000 (escolha completa) + 1 x 1500 (só ponto) + entrega 500 = 6000
+  const r = await pedirCom(1, [
+    { produtoId: "p1", quantidade: 1, opcoes: ESCOLHA },
+    { produtoId: "p1", quantidade: 1, opcoes: [...ESCOLHA].reverse() },
+    { produtoId: "p1", quantidade: 1, opcoes: bemPassada }
+  ], 6000);
+  assert.equal(r.codigo, 201, JSON.stringify(r.corpo));
+  const p = pedidoDoc(r.corpo.pedidoId);
+  assert.equal(p.itens.length, 2);
+  assert.equal(p.itens[0].quantidade, 2);
+  assert.equal(p.itens[0].subtotalCentavos, 4000);
+  assert.equal(p.itens[1].quantidade, 1);
+  // Resumo: receita do produto soma as linhas com adicionais
+  await ate(r.corpo.pedidoId, "preparando", "saiu_para_entrega", "entregue");
+  assert.deepEqual(resumo().produtos.p1, { nome: "X-Salada", quantidade: 3, receitaCentavos: 5500 });
+});
+
+test("adicionais: obrigatório sem escolha, acima do máximo, inexistente, repetida e em produto sem grupos são recusados", async () => {
+  semearAdicionais();
+  const casos = [
+    [{ produtoId: "p1", quantidade: 1 }], // faltou o ponto da carne (corpo antigo, sem opcoes)
+    [{ produtoId: "p1", quantidade: 1, opcoes: [] }],
+    [{ produtoId: "p1", quantidade: 1, opcoes: [...ESCOLHA,
+      { grupoId: "g_extras", opcaoId: "o_queijo" }, { grupoId: "g_extras", opcaoId: "o_ovo" }] }], // 3 extras, máx. 2
+    [{ produtoId: "p1", quantidade: 1, opcoes: [{ grupoId: "g_ponto", opcaoId: "o_sumiu" }] }],
+    [{ produtoId: "p2", quantidade: 1, opcoes: ESCOLHA }] // suco não tem grupos
+  ];
+  for (const [n, itens] of casos.entries()) {
+    const r = await pedirCom(n + 1, itens, 999999);
+    assert.equal(r.codigo, 409, JSON.stringify(r.corpo));
+    assert.equal(r.corpo.codigo, "opcoes_invalidas");
+  }
+  const repetida = await pedirCom(9, [
+    { produtoId: "p1", quantidade: 1, opcoes: [ESCOLHA[0], ESCOLHA[0]] }
+  ], 999999);
+  assert.equal(repetida.codigo, 400);
+  assert.equal(pedidosGravados(), 0);
+});
+
+test("adicionais: cupom percentual incide sobre o subtotal já com adicionais (prévia e pedido iguais)", async () => {
+  semearAdicionais();
+  semearCupom();
+  const itens = [{ produtoId: "p1", quantidade: 1, opcoes: ESCOLHA }]; // subtotal 2000
+  const previa = await chamar(validarCupom, {
+    corpo: { restauranteId: "r1", codigo: "promo10", itens }, ip: "10.8.1.1"
+  });
+  assert.equal(previa.codigo, 200, JSON.stringify(previa.corpo));
+  assert.equal(previa.corpo.subtotalCentavos, 2000);
+  assert.equal(previa.corpo.descontoCentavos, 200);
+  assert.equal(previa.corpo.totalCentavos, 2300); // 2000 - 200 + entrega 500
+  const r = await pedirCom(1, itens, 2300, { cupom: "promo10" });
+  assert.equal(r.codigo, 201, JSON.stringify(r.corpo));
+  assert.equal(pedidoDoc(r.corpo.pedidoId).descontoCupomCentavos, 200);
+  // Prévia com opção inválida: 409 opcoes_invalidas, sem contar como chute de cupom
+  const invalida = await chamar(validarCupom, {
+    corpo: { restauranteId: "r1", codigo: "promo10", itens: [{ produtoId: "p1", quantidade: 1 }] }, ip: "10.8.1.2"
+  });
+  assert.equal(invalida.codigo, 409);
+  assert.equal(invalida.corpo.codigo, "opcoes_invalidas");
+});
+
+test("adicionais: opção paga sem custo deixa o pedido fora da margem; só grátis mantém", async () => {
+  semearAdicionais();
+  banco.gravar(`${R}/receitas/p1`, { itens: [], custoExtraMicro: 0, custoMicro: 6000000 }); // sem custosOpcoes
+  const comBacon = await pedirCom(1, [{ produtoId: "p1", quantidade: 1, opcoes: ESCOLHA }], 2500);
+  assert.equal(comBacon.codigo, 201, JSON.stringify(comBacon.corpo));
+  assert.equal(pedidoDoc(comBacon.corpo.pedidoId).custoCompleto, false);
+  assert.equal(pedidoDoc(comBacon.corpo.pedidoId).itens[0].custoUnitarioMicro, null);
+
+  const soGratis = await pedirCom(2, [{
+    produtoId: "p1", quantidade: 1,
+    opcoes: [{ grupoId: "g_ponto", opcaoId: "o_bem" }, { grupoId: "g_tirar", opcaoId: "o_semalface" }]
+  }], 2000);
+  assert.equal(soGratis.codigo, 201, JSON.stringify(soGratis.corpo));
+  assert.equal(pedidoDoc(soGratis.corpo.pedidoId).custoCompleto, true);
+  assert.equal(pedidoDoc(soGratis.corpo.pedidoId).itens[0].custoUnitarioMicro, 6000000);
+});
+
+test("adicionais: reenvio com a mesma chave mudando só a opção é recusado (opções na assinatura)", async () => {
+  semearAdicionais();
+  const a = await pedirCom(1, [{ produtoId: "p1", quantidade: 1, opcoes: ESCOLHA }], 2500);
+  assert.equal(a.codigo, 201, JSON.stringify(a.corpo));
+  const outraEscolha = ESCOLHA.map((o) => o.opcaoId === "o_bacon" ? { grupoId: "g_extras", opcaoId: "o_ovo" } : o);
+  const b = await pedirCom(1, [{ produtoId: "p1", quantidade: 1, opcoes: outraEscolha }], 2200);
+  assert.equal(b.codigo, 409);
+  assert.equal(b.corpo.codigo, "reenvio_diferente");
+  // Reenvio idêntico continua devolvendo o mesmo pedido, sem duplicar
+  const c = await pedirCom(1, [{ produtoId: "p1", quantidade: 1, opcoes: [...ESCOLHA].reverse() }], 2500);
+  assert.equal(c.codigo, 200);
+  assert.equal(c.corpo.duplicado, true);
+  assert.equal(c.corpo.pedidoId, a.corpo.pedidoId);
+});
+
+test("adicionais: produto sem grupos e corpo antigo sem opcoes continuam iguais (regressão)", async () => {
+  const id = await novoPedido(); // 2 x p1 (sem grupos) + 1 x p2, corpo sem opcoes
+  const p = pedidoDoc(id);
+  assert.equal(p.totalCentavos, 4100);
+  assert.deepEqual(p.itens[0].opcoes, []);
+  assert.equal(p.itens[0].precoBaseCentavos, 1500);
+  assert.equal(p.itens[0].precoCentavos, 1500);
+});

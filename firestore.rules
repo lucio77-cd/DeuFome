@@ -7,7 +7,7 @@ rules_version = '2';
 // Modelo:
 //   restaurantes/{id}                      dados e configurações (leitura pública só se ativo)
 //   restaurantes/{id}/categorias/{id}      categorias do cardápio (leitura pública só se ativas)
-//   restaurantes/{id}/produtos/{id}        produtos (preço em centavos; nunca apagados, só arquivados)
+//   restaurantes/{id}/produtos/{id}        produtos (preço em centavos; grupos = adicionais; nunca apagados, só arquivados)
 //   restaurantes/{id}/ingredientes/{id}    ingredientes e preço de compra (PRIVADO: só o restaurante)
 //   restaurantes/{id}/receitas/{produtoId} receita e custo do produto (PRIVADO: só o restaurante)
 //   restaurantes/{id}/cupons/{CODIGO}      cupons de desconto (PRIVADO: o cliente confere pela API; "usos" só o servidor muda)
@@ -80,8 +80,17 @@ service cloud.firestore {
         && data.ordem is int && data.ordem >= 0 && data.ordem <= 9999;
     }
 
+    // Adicionais: grupos de opções dentro do produto ([{ id, nome, minimo, maximo, opcoes }]).
+    // As regras não iteram a lista: aqui só tipo e tamanho. A validação fina (ids, mínimo/máximo,
+    // preço de cada opção) é do painel ao salvar e do servidor ao precificar (api/_preco.js),
+    // que recusa grupo malformado em vez de vender pelo preço errado.
+    function validGrupos(data) {
+      return !('grupos' in data) || (data.grupos is list && data.grupos.size() <= 10);
+    }
+
     function validProductFields(restauranteId, data) {
-      return data.keys().hasOnly(['nome', 'descricao', 'precoCentavos', 'categoriaId', 'disponivel', 'ativo', 'criadoEm', 'atualizadoEm'])
+      return data.keys().hasOnly(['nome', 'descricao', 'precoCentavos', 'categoriaId', 'disponivel', 'ativo', 'grupos', 'criadoEm', 'atualizadoEm'])
+        && validGrupos(data)
         && data.nome is string && data.nome.size() >= 1 && data.nome.size() <= 80
         && data.descricao is string && data.descricao.size() <= 240
         && data.precoCentavos is int && data.precoCentavos > 0 && data.precoCentavos <= 1000000
@@ -105,8 +114,11 @@ service cloud.firestore {
     }
 
     // Receita do produto (o id do documento é o id do produto). custoMicro = custo de 1 unidade vendida.
+    // custosOpcoes: { opcaoId: custoMicro } — custo de cada adicional, SÓ aqui (privado),
+    // nunca no produto público. As regras só conferem tipo/tamanho; o servidor lê o valor.
     function validReceitaFields(restauranteId, produtoId, data) {
-      return data.keys().hasOnly(['itens', 'custoExtraMicro', 'custoMicro', 'atualizadoEm'])
+      return data.keys().hasOnly(['itens', 'custoExtraMicro', 'custoMicro', 'custosOpcoes', 'atualizadoEm'])
+        && (!('custosOpcoes' in data) || (data.custosOpcoes is map && data.custosOpcoes.size() <= 300))
         && data.itens is list && data.itens.size() <= 40
         && data.custoExtraMicro is int && data.custoExtraMicro >= 0 && data.custoExtraMicro <= 10000000000
         && data.custoMicro is int && data.custoMicro >= 0 && data.custoMicro <= 1000000000000

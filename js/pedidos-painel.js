@@ -223,7 +223,13 @@ function cartao(p) {
     // Na retirada não há endereço do cliente (o servidor nem grava): nada de linha vazia com 📍
     retirada ? "" : criar("p", { texto: `📍 ${entrega.endereco || ""}${entrega.referencia ? ` — ${entrega.referencia}` : ""}` }),
     criar("ul", { class: "pedido-itens" },
-      ...itens.map((i) => criar("li", { texto: `${i.quantidade}× ${i.nome} — ${formatarMoeda(i.subtotalCentavos)}` }))),
+      ...itens.map((i) => criar("li", {},
+        `${i.quantidade}× ${i.nome} — ${formatarMoeda(i.subtotalCentavos)}`,
+        // Adicionais escolhidos, um por linha embaixo do item: é o que a cozinha precisa ver
+        ...(Array.isArray(i.opcoes) ? i.opcoes : []).map((o) => criar("div", {
+          class: "pedido-item-opcoes",
+          texto: `+ ${o.grupoNome ? `${o.grupoNome}: ` : ""}${o.nome}${o.precoCentavos > 0 ? ` (${formatarMoeda(o.precoCentavos)})` : ""}`
+        }))))),
     p.observacao ? criar("p", { class: "mensagem aviso", texto: `Obs.: ${p.observacao}` }) : "",
     p.cupom && p.cupom.codigo
       ? criar("p", { class: "pedido-cupom", texto: `🎟️ Cupom ${p.cupom.codigo}${descontoDoCupom(p) > 0 ? `: − ${formatarMoeda(descontoDoCupom(p))}` : ""}${p.taxaOriginalCentavos > 0 && p.taxaEntregaCentavos === 0 ? " · frete grátis" : ""}` }) : "",

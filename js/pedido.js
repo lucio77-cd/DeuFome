@@ -92,7 +92,13 @@ function desenhar(p) {
   const itens = Array.isArray(p.itens) ? p.itens : [];
   const resumo = criar("section", { class: "card" },
     criar("h2", { texto: "Seu pedido" }),
-    ...itens.map((i) => linha(`${i.quantidade}× ${i.nome}`, formatarMoeda(i.subtotalCentavos))),
+    ...itens.flatMap((i) => [
+      linha(`${i.quantidade}× ${i.nome}`, formatarMoeda(i.subtotalCentavos)),
+      ...(Array.isArray(i.opcoes) && i.opcoes.length
+        ? [criar("p", { class: "item-opcoes", texto: i.opcoes.map((o) =>
+            o.precoCentavos > 0 ? `${o.nome} (+ ${formatarMoeda(o.precoCentavos)})` : o.nome).join(" · ") })]
+        : [])
+    ]),
     linha("Subtotal", formatarMoeda(p.subtotalCentavos)));
   // Cupom: pedidos antigos não têm esses campos, então só aparece quando existe
   // Pedidos novos separam o cupom dos pontos de indicação; os antigos só têm descontoCentavos

@@ -82,3 +82,5 @@
 .cupom-bloco .mensagem.sucesso { color: var(--cor-sucesso); }
 .pedido-cupom { color: var(--cor-sucesso); font-weight: 600; }
 @media print { .pedido-cupom { color: #000; } }
+.item-opcoes { display: block; color: var(--cor-texto-suave); font-size: .88rem; margin-top: 2px; overflow-wrap: anywhere; }
+.pedido-item-opcoes { color: var(--cor-texto-suave); font-size: .92em; }

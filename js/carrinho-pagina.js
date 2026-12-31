@@ -9,7 +9,7 @@ import { aoMudarLogin, entrarComGoogle, sairDaConta, tokenDoCliente } from "./cl
 import { avisarSeNavegadorEmbutido, mensagemSePrecisaAbrirNoNavegador } from "./aviso-navegador.js";
 import {
   lerCarrinho, alterarQuantidade, removerItem, limparCarrinho, substituirItens,
-  subtotalCentavos, lerCliente, salvarCliente, novoPedidoId
+  subtotalCentavos, lerCliente, salvarCliente, novoPedidoId, chaveLinha, opcoesConferidas
 } from "./carrinho.js";
 import { collection, doc, getDoc, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -75,6 +75,22 @@ function aceitaRetirada() {
   return !!restaurante && restaurante.aceitaRetirada === true && String(restaurante.endereco || "").trim().length > 0;
 }
 
+// Itens no formato que vai para o servidor: só IDs (produto + opções). A ordem não importa.
+function itensParaServidor(carrinho) {
+  return carrinho.itens.map((i) => ({
+    produtoId: i.produtoId, quantidade: i.quantidade,
+    opcoes: (i.opcoes || []).map((o) => ({ grupoId: o.grupoId, opcaoId: o.opcaoId }))
+  }));
+}
+// "Foto" das linhas (produto + opções + quantidade): cupom reconfere quando ela muda,
+// mesmo trocando uma opção grátis por outra (subtotal igual, escolha diferente).
+function impressaoItens(carrinho) {
+  return JSON.stringify(carrinho.itens.map((i) => [chaveLinha(i), i.quantidade]).sort());
+}
+function textoOpcoes(opcoes) {
+  return (opcoes || []).map((o) => o.precoCentavos > 0 ? `${o.nome} (+ ${formatarMoeda(o.precoCentavos)})` : o.nome).join(" · ");
+}
+
 // Desenha lista, totais e aviso de restaurante fechado a partir do carrinho guardado
 function desenhar() {
   const carrinho = lerCarrinho();
@@ -88,14 +104,15 @@ function desenhar() {
   $("#listaItens").replaceChildren(...carrinho.itens.map((i) => criar("div", { class: "item-carrinho" },
     criar("div", { class: "item-carrinho-info" },
       criar("strong", { texto: i.nome }),
+      (i.opcoes || []).length ? criar("span", { class: "item-opcoes", texto: textoOpcoes(i.opcoes) }) : "",
       criar("small", { texto: `${formatarMoeda(i.precoCentavos)} cada` })),
     criar("div", { class: "quantidade" },
       criar("button", {
         class: "btn btn-secundario", type: "button", title: i.quantidade === 1 ? "Remover" : "Diminuir",
-        texto: i.quantidade === 1 ? "🗑" : "−", "data-acao": i.quantidade === 1 ? "remover" : "menos", "data-id": i.produtoId
+        texto: i.quantidade === 1 ? "🗑" : "−", "data-acao": i.quantidade === 1 ? "remover" : "menos", "data-chave": chaveLinha(i)
       }),
       criar("span", { texto: String(i.quantidade) }),
-      criar("button", { class: "btn btn-secundario", type: "button", title: "Aumentar", texto: "+", "data-acao": "mais", "data-id": i.produtoId })),
+      criar("button", { class: "btn btn-secundario", type: "button", title: "Aumentar", texto: "+", "data-acao": "mais", "data-chave": chaveLinha(i) })),
     criar("strong", { texto: formatarMoeda(i.precoCentavos * i.quantidade) })
   )));
 
@@ -119,9 +136,11 @@ function desenhar() {
 
   const subtotal = subtotalCentavos(carrinho);
   const taxaBase = retirada ? 0 : Number(restaurante.taxaEntregaCentavos || 0);
-  // O desconto depende do subtotal E do tipo: trocou entrega <-> retirada, confere o cupom de novo
+  // O desconto depende do subtotal, do tipo E das linhas: trocou entrega <-> retirada ou
+  // mexeu numa opção, confere o cupom de novo
   // (senão a taxa antiga fica na tela e o cupom de frete grátis continuaria "aplicado" na retirada)
-  if (cupom && (cupom.subtotalCentavos !== subtotal || cupom.tipoPedido !== tipoPedido)) {
+  if (cupom && (cupom.subtotalCentavos !== subtotal || cupom.tipoPedido !== tipoPedido
+    || cupom.impressaoItens !== impressaoItens(carrinho))) {
     const codigo = cupom.codigo;
     cupom = null;
     conferirCupom(codigo);
@@ -189,6 +208,7 @@ async function atualizarDoServidor() {
 
     const itens = [];
     const removidos = [];
+    const opcoesMudaram = [];
     let precoMudou = false;
     for (const item of carrinho.itens) {
       const p = atuais.get(item.produtoId);
@@ -196,14 +216,23 @@ async function atualizarDoServidor() {
         removidos.push(item.nome);
         continue;
       }
-      if (p.precoCentavos !== item.precoCentavos) precoMudou = true;
-      itens.push({ produtoId: item.produtoId, nome: p.nome, precoCentavos: p.precoCentavos, quantidade: item.quantidade });
+      // Opções conferidas contra os grupos atuais: opção que sumiu ou grupo que virou
+      // obrigatório tira a linha (o servidor recusaria); o cliente monta de novo no cardápio.
+      const opcoes = opcoesConferidas(p, item.opcoes);
+      if (opcoes === null) {
+        opcoesMudaram.push(item.nome);
+        continue;
+      }
+      const precoFinal = p.precoCentavos + opcoes.reduce((soma, o) => soma + o.precoCentavos, 0);
+      if (precoFinal !== item.precoCentavos) precoMudou = true;
+      itens.push({ produtoId: item.produtoId, nome: p.nome, precoCentavos: precoFinal, opcoes, quantidade: item.quantidade });
     }
     substituirItens(itens);
 
     restaurante = { ...snapshot.data(), id: carrinho.restauranteId };
     const mensagens = [];
     if (removidos.length) mensagens.push(`Saíram do carrinho por não estarem mais disponíveis: ${removidos.join(", ")}.`);
+    if (opcoesMudaram.length) mensagens.push(`As opções de ${opcoesMudaram.join(", ")} mudaram no cardápio e saíram do carrinho. Volte ao cardápio e escolha de novo.`);
     if (precoMudou) mensagens.push("Alguns preços mudaram. Confira o total.");
     // A retirada foi desligada (ou o endereço sumiu) com ela escolhida: volta para entrega e avisa,
     // em vez de deixar o cliente enviar e só descobrir na recusa do servidor.
@@ -243,7 +272,7 @@ async function conferirCupom(codigoDigitado) {
         restauranteId: carrinho.restauranteId,
         codigo: codigoDigitado,
         tipo: tipoNoEnvio,
-        itens: carrinho.itens.map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade }))
+        itens: itensParaServidor(carrinho)
       })
     });
   } catch (erro) {
@@ -263,11 +292,12 @@ async function conferirCupom(codigoDigitado) {
     cupom = null;
     desenhar();
     mensagemCupom(`${tinha ? "Cupom removido: " : ""}${dados.erro || "Não foi possível conferir o cupom."}`, "erro");
-    if (dados.codigo === "produto_indisponivel" || dados.codigo === "retirada_indisponivel") atualizarDoServidor();
+    if (["produto_indisponivel", "retirada_indisponivel", "opcoes_invalidas"].includes(dados.codigo)) atualizarDoServidor();
     return;
   }
   cupom = {
     codigo: dados.codigo, subtotalCentavos: subtotalNoEnvio, tipoPedido: tipoNoEnvio,
+    impressaoItens: impressaoItens(carrinho),
     descontoCentavos: Number(dados.descontoCentavos) || 0, taxaCentavos: Number(dados.taxaCentavos) || 0
   };
   $("#cupomCodigo").value = dados.codigo;
@@ -323,10 +353,10 @@ $("#usarPontos").addEventListener("change", (e) => {
 $("#listaItens").addEventListener("click", (evento) => {
   const botao = evento.target.closest("button[data-acao]");
   if (!botao) return;
-  const id = botao.dataset.id;
-  if (botao.dataset.acao === "mais") alterarQuantidade(id, 1);
-  else if (botao.dataset.acao === "menos") alterarQuantidade(id, -1);
-  else removerItem(id);
+  const chave = botao.dataset.chave;
+  if (botao.dataset.acao === "mais") alterarQuantidade(chave, 1);
+  else if (botao.dataset.acao === "menos") alterarQuantidade(chave, -1);
+  else removerItem(chave);
   desenhar();
 });
 
@@ -421,7 +451,7 @@ async function enviar() {
   // (endereço, pagamento, troco, cupom...), o servidor devolveria o pedido antigo com os dados velhos:
   // por isso, dado diferente = código novo.
   const impressao = JSON.stringify([
-    carrinho.restauranteId, carrinho.itens.map((i) => [i.produtoId, i.quantidade]),
+    carrinho.restauranteId, carrinho.itens.map((i) => [chaveLinha(i), i.quantidade]),
     nome, telefone, tipoPedido, retirada ? "" : endereco, retirada ? "" : referencia, observacao, forma, trocoParaCentavos,
     cupom ? cupom.codigo : "", totalAtual, analise, usarPontos, lerIndicacao()
   ]);
@@ -446,7 +476,7 @@ async function enviar() {
       body: JSON.stringify({
         chave: pedidoIdPendente, // só evita duplicar no reenvio; o código do pedido vem do servidor na resposta
         restauranteId: carrinho.restauranteId,
-        itens: carrinho.itens.map((i) => ({ produtoId: i.produtoId, quantidade: i.quantidade })),
+        itens: itensParaServidor(carrinho),
         tipo: tipoPedido,
         cliente: { nome, telefone },
         entrega: retirada ? { endereco: "", referencia: "" } : { endereco, referencia },
@@ -473,6 +503,10 @@ async function enviar() {
     if (dados.codigo === "login_necessario") {
       sairDaConta().catch(() => {}); // sessão inválida: volta para a tela de entrar com o Google
       return mostrarAviso(dados.erro || "Entre com o Google para enviar o pedido.", "erro");
+    }
+    if (dados.codigo === "opcoes_invalidas") {
+      await atualizarDoServidor();
+      return mostrarAviso(dados.erro || "As opções de um item mudaram. Confira o carrinho e monte de novo no cardápio.", "erro");
     }
     if (dados.codigo === "produto_indisponivel" && Array.isArray(dados.produtoIds)) {
       substituirItens(lerCarrinho().itens.filter((i) => !dados.produtoIds.includes(i.produtoId)));

@@ -2,7 +2,7 @@
 import { db } from "./firebase-config.js";
 import { $, criar, formatarMoeda, mensagemErroFirebase, toast } from "./utils.js";
 import { statusRestaurante } from "./cliente.js";
-import { adicionar, carrinhoDeOutroRestaurante, lerCarrinho, totalDeItens, MAX_POR_ITEM, MAX_UNIDADES } from "./carrinho.js";
+import { adicionar, carrinhoDeOutroRestaurante, lerCarrinho, totalDeItens, gruposValidos, chaveLinha, MAX_POR_ITEM, MAX_UNIDADES } from "./carrinho.js";
 import { lerFavoritos, alternarFavorito } from "./favoritos.js";
 import { restauranteUnico } from "./restaurante-unico.js";
 import { collection, doc, getDoc, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -27,6 +27,10 @@ function desenhar() {
         const pausado = p.disponivel === false;
         let acao = "";
         if (pausado) acao = criar("span", { class: "selo selo-aviso", texto: "Indisponível" });
+        // Com adicionais, a escolha é no cardápio (janela de opções): aqui só leva para lá
+        else if (aberto && (gruposValidos(p) || []).length) {
+          acao = criar("a", { class: "btn btn-pequeno", href: `/restaurante?r=${encodeURIComponent(id)}`, texto: "Escolher" });
+        }
         else if (aberto) acao = criar("button", { class: "btn btn-pequeno", type: "button", texto: "Adicionar", "data-produto": pid });
         return criar("div", { class: "produto" + (pausado ? " indisponivel" : "") },
           criar("div", { class: "produto-info" },
@@ -55,7 +59,8 @@ conteudo.addEventListener("click", (evento) => {
     if (!confirm(`Seu carrinho tem itens de "${outro}". Esvaziar e começar um carrinho em "${contexto.nome}"?`)) return;
   }
   const atual = lerCarrinho();
-  const linha = atual.restauranteId === contexto.id ? atual.itens.find((i) => i.produtoId === botao.dataset.produto) : null;
+  const linha = atual.restauranteId === contexto.id
+    ? atual.itens.find((i) => chaveLinha(i) === chaveLinha({ produtoId: botao.dataset.produto, opcoes: [] })) : null;
   if (atual.restauranteId === contexto.id && (totalDeItens(atual) >= MAX_UNIDADES || (linha && linha.quantidade >= MAX_POR_ITEM))) {
     toast(`Limite do pedido: até ${MAX_POR_ITEM} unidades por item e ${MAX_UNIDADES} no total.`, "aviso", 3000);
     return;

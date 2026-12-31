@@ -21,6 +21,7 @@ let ingredientes = [];  // { id, nome, unidade, precoMicro, base, custoMicroPorB
 let receitas = [];      // { id (= produtoId), itens, custoExtraMicro, custoMicro }
 let produtos = [];      // só os ativos (não arquivados)
 let linhas = [];        // editor de receita: { ingredienteId, quantidade (texto), unidade }
+let custosOpcoesEditor = {}; // editor de custo dos adicionais: { opcaoId: texto em reais }
 
 const caminho = (nome) => collection(db, "restaurantes", restauranteId, nome);
 
@@ -86,7 +87,12 @@ async function recalcularReceitasDe(ingredienteId) {
   const novas = afetadas.map((r) => {
     const itens = r.itens.map((item) => (mapa[item.ingredienteId] ? { ...item, nome: mapa[item.ingredienteId].nome } : item));
     const { custoMicro } = custoReceitaMicro(itens, mapa, r.custoExtraMicro || 0);
-    lote.set(doc(caminho("receitas"), r.id), { itens, custoExtraMicro: r.custoExtraMicro || 0, custoMicro, atualizadoEm: serverTimestamp() });
+    lote.set(doc(caminho("receitas"), r.id), {
+      itens, custoExtraMicro: r.custoExtraMicro || 0, custoMicro,
+      // Custo dos adicionais não muda com o preço do ingrediente: preserva o que estava salvo
+      ...(r.custosOpcoes ? { custosOpcoes: r.custosOpcoes } : {}),
+      atualizadoEm: serverTimestamp()
+    });
     return { ...r, itens, custoMicro };
   });
   await lote.commit();
@@ -170,7 +176,13 @@ function carregarEditor() {
     ? receita.itens.map((item) => ({ ingredienteId: item.ingredienteId, ...quantidadeParaTela(item.quantidadeBase, item.unidadeBase) }))
     : [];
   $("#receitaExtra").value = receita && receita.custoExtraMicro ? textoPreco(receita.custoExtraMicro) : "";
+  custosOpcoesEditor = {};
+  const salvos = receita && receita.custosOpcoes && typeof receita.custosOpcoes === "object" ? receita.custosOpcoes : {};
+  for (const [opcaoId, micro] of Object.entries(salvos)) {
+    if (Number.isInteger(micro) && micro >= 0) custosOpcoesEditor[opcaoId] = micro ? textoPreco(micro) : "0";
+  }
   $("#excluirReceita").classList.toggle("oculto", !receita);
+  desenharCustosOpcoes();
   desenharLinhas();
 }
 
@@ -200,6 +212,42 @@ function desenharLinhas() {
       criar("button", { class: "btn btn-perigo btn-pequeno", type: "button", texto: "✕", "data-remover": String(n), "aria-label": "Remover ingrediente" }));
   }));
   atualizarResumo();
+}
+
+// Custo de cada adicional do produto (só na receita privada, nunca no produto público).
+// Opção paga sem custo aqui deixa o pedido fora da margem; opção grátis sem custo vale 0.
+function desenharCustosOpcoes() {
+  const area = $("#custosOpcoes");
+  const produto = produtoDaReceita();
+  const grupos = produto && Array.isArray(produto.grupos) ? produto.grupos : [];
+  const opcoes = grupos.flatMap((g) => (Array.isArray(g.opcoes) ? g.opcoes : [])
+    .map((o) => ({ ...o, grupoNome: g.nome })));
+  if (!opcoes.length) { area.replaceChildren(); return; }
+  area.replaceChildren(
+    criar("h3", { texto: "Custo dos adicionais" }),
+    criar("p", { class: "texto-suave", texto: "Quanto cada opção custa para você, por unidade vendida. Opção paga sem custo deixa o pedido fora da margem; opção grátis pode ficar vazia." }),
+    ...opcoes.map((opcao) => criar("div", { class: "opcao-editor" },
+      criar("span", { texto: `${opcao.grupoNome}: ${opcao.nome}${opcao.precoCentavos > 0 ? ` (vende por ${formatarMoeda(opcao.precoCentavos)})` : " (grátis)"}` }),
+      criar("input", {
+        value: custosOpcoesEditor[opcao.id] || "", inputmode: "decimal", placeholder: "Custo R$",
+        "data-custo-opcao": opcao.id, "aria-label": `Custo de ${opcao.nome} em reais`
+      }))));
+}
+
+// Custos do editor -> { opcaoId: custoMicro } validado. Vazio = sem custo cadastrado.
+function custosOpcoesParaSalvar() {
+  const produto = produtoDaReceita();
+  const grupos = produto && Array.isArray(produto.grupos) ? produto.grupos : [];
+  const idsValidos = new Set(grupos.flatMap((g) => (Array.isArray(g.opcoes) ? g.opcoes : []).map((o) => o.id)));
+  const custos = {};
+  const erros = [];
+  for (const [opcaoId, texto] of Object.entries(custosOpcoesEditor)) {
+    if (!idsValidos.has(opcaoId) || !String(texto).trim()) continue; // opção removida do produto: custo some junto
+    const valor = lerDecimal(texto);
+    if (valor === null || valor > 10000) erros.push("Custo de adicional: informe um valor válido. Ex.: 1,20");
+    else custos[opcaoId] = microDeReais(valor);
+  }
+  return { custos, erros };
 }
 
 // Monta os itens da receita a partir do editor. Devolve { itens, erros }.
@@ -241,13 +289,17 @@ async function salvarReceita() {
   if (extra === null || extra > 10000) erros.push("Outros custos: informe um valor válido. Ex.: 0,50");
   if (!itens.length && !extra) erros.push("Adicione pelo menos um ingrediente ou um custo extra.");
   if (itens.length > 40) erros.push("No máximo 40 ingredientes por receita.");
+  const { custos: custosOpcoes, erros: errosCustos } = custosOpcoesParaSalvar();
+  erros.push(...errosCustos);
   if (erros.length) { $("#avisoReceita").textContent = erros[0]; return; }
   $("#avisoReceita").textContent = "";
   const extraMicro = microDeReais(extra);
   const { custoMicro, problemas } = custoReceitaMicro(itens, mapaIngredientes(), extraMicro);
   if (problemas.length) { $("#avisoReceita").textContent = "Há ingrediente com problema (apagado ou com unidade trocada). Remova e adicione de novo."; return; }
-  await setDoc(doc(caminho("receitas"), produto.id), { itens, custoExtraMicro: extraMicro, custoMicro, atualizadoEm: serverTimestamp() });
-  const nova = { id: produto.id, itens, custoExtraMicro: extraMicro, custoMicro };
+  await setDoc(doc(caminho("receitas"), produto.id), {
+    itens, custoExtraMicro: extraMicro, custoMicro, custosOpcoes, atualizadoEm: serverTimestamp()
+  });
+  const nova = { id: produto.id, itens, custoExtraMicro: extraMicro, custoMicro, custosOpcoes };
   receitas = receitas.some((r) => r.id === produto.id) ? receitas.map((r) => (r.id === produto.id ? nova : r)) : [...receitas, nova];
   $("#excluirReceita").classList.remove("oculto");
   desenharTudo(false);
@@ -260,7 +312,9 @@ async function excluirReceita() {
   await deleteDoc(doc(caminho("receitas"), produto.id));
   receitas = receitas.filter((r) => r.id !== produto.id);
   linhas = [];
+  custosOpcoesEditor = {};
   $("#receitaExtra").value = "";
+  desenharCustosOpcoes();
   $("#excluirReceita").classList.add("oculto");
   desenharTudo(false);
   desenharLinhas();
@@ -287,9 +341,12 @@ function desenharMargens() {
         criar("span", { class: "selo selo-aviso", texto: "sem custo" }));
     }
     const m = margemDoProduto(p.precoCentavos, receita.custoMicro);
+    const pagasSemCusto = (Array.isArray(p.grupos) ? p.grupos : [])
+      .flatMap((g) => (Array.isArray(g.opcoes) ? g.opcoes : []))
+      .filter((o) => o.precoCentavos > 0 && !(receita.custosOpcoes && Number.isInteger(receita.custosOpcoes[o.id]))).length;
     return criar("div", { class: "item-lista" },
       criar("div", {}, criar("strong", { texto: p.nome }),
-        criar("small", { texto: `Venda ${formatarMoeda(p.precoCentavos)} · custo ${formatarMicro(receita.custoMicro)}` })),
+        criar("small", { texto: `Venda ${formatarMoeda(p.precoCentavos)} · custo ${formatarMicro(receita.custoMicro)}${pagasSemCusto ? ` · ${pagasSemCusto} adicional(is) pago(s) sem custo` : ""}` })),
       criar("div", { class: "margem-valor" },
         criar("strong", { class: classeMargem(m.margemPercentual), texto: formatarMicro(m.lucroCentavos * 10000) }),
         criar("small", { class: classeMargem(m.margemPercentual), texto: formatarPercentual(m.margemPercentual) })));
@@ -382,6 +439,10 @@ $("#linhasReceita").addEventListener("change", (e) => {
   }
 });
 $("#receitaExtra").addEventListener("input", atualizarResumo);
+$("#custosOpcoes").addEventListener("input", (e) => {
+  const opcaoId = e.target.dataset.custoOpcao;
+  if (opcaoId) custosOpcoesEditor[opcaoId] = e.target.value; // sem redesenhar: não tira o foco
+});
 $("#salvarReceita").addEventListener("click", (e) => executar(e.currentTarget, salvarReceita));
 $("#excluirReceita").addEventListener("click", (e) => executar(e.currentTarget, excluirReceita));
 

@@ -86,3 +86,18 @@ body.com-menu .barra-carrinho { bottom: 76px; }
 .indicacao-passos { padding-left: 1.2em; margin: 8px 0; }
 .indicacao-passos li { margin: 4px 0; }
 .pontos-bloco { margin: 12px 0; }
+
+/* Adicionais: janela de escolha das opções do produto */
+.produto-adicionais { font-size: .82rem; }
+.dialogo-opcoes { border: 0; border-radius: var(--raio); padding: 0; width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); background: var(--cor-superficie); color: var(--cor-texto); }
+.dialogo-opcoes::backdrop { background: rgba(0, 0, 0, .45); }
+.dialogo-conteudo { padding: 18px; overflow-y: auto; max-height: calc(100dvh - 32px); box-sizing: border-box; }
+.dialogo-cabecalho { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
+.dialogo-cabecalho p { margin: 4px 0 0; font-size: .9rem; }
+.grupo-opcoes { border: 0; border-top: 1px solid var(--cor-borda); margin: 0; padding: 12px 0 4px; }
+.grupo-opcoes legend { padding: 0; float: left; width: 100%; margin-bottom: 6px; }
+.opcao-linha { display: flex; align-items: center; gap: 10px; padding: 9px 2px; cursor: pointer; clear: both; }
+.opcao-linha input { width: auto; flex: none; margin: 0; }
+.opcao-nome { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.opcao-preco { flex: none; font-weight: 600; font-size: .92rem; }
+.dialogo-conteudo .btn-bloco { margin-top: 14px; }

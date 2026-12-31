@@ -337,3 +337,51 @@ test("retirada ligada exige endereço do restaurante; restaurante antigo sem os 
   await assertFails(updateDoc(ref, { ...base, aceitaRetirada: true, endereco: "Rua" }));
   await assertSucceeds(updateDoc(ref, { ...base, aceitaRetirada: true, endereco: "Rua A, 10" }));
 });
+
+// ---------- Adicionais (grupos no produto, custo da opção na receita) ----------
+const GRUPOS = [{
+  id: "g_ponto", nome: "Ponto da carne", minimo: 1, maximo: 1,
+  opcoes: [
+    { id: "o_ponto", nome: "Ao ponto", precoCentavos: 0 },
+    { id: "o_bem", nome: "Bem passada", precoCentavos: 0 }
+  ]
+}, {
+  id: "g_extras", nome: "Extras", minimo: 0, maximo: 2,
+  opcoes: [{ id: "o_bacon", nome: "Bacon", precoCentavos: 500 }]
+}];
+const prodDados = (extra = {}) => ({
+  nome: "X-Salada", descricao: "", precoCentavos: 1500, categoriaId: "cat1",
+  disponivel: true, ativo: true, criadoEm: serverTimestamp(), atualizadoEm: serverTimestamp(), ...extra
+});
+
+test("adicionais: o dono grava produto com grupos; outra conta e anônimo não; tipo/tamanho errados são negados", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "restaurantes", REST_A, "categorias", "cat1"),
+      { nome: "Lanches", ativo: true, ordem: 0 });
+  });
+  const ref = (db, id = "p1") => doc(db, "restaurantes", REST_A, "produtos", id);
+  await assertSucceeds(setDoc(ref(como(DONO_A)), prodDados({ grupos: GRUPOS })));
+  // Editar preservando criadoEm: apagar os adicionais (lista vazia) também pode
+  const criado = await getDoc(ref(como(DONO_A)));
+  await assertSucceeds(updateDoc(ref(como(DONO_A)), { grupos: [], atualizadoEm: serverTimestamp() }));
+  assert.ok(criado.exists());
+  await assertSucceeds(setDoc(ref(como(DONO_A), "p2"), prodDados())); // produto sem grupos, igual a antes
+  await assertFails(setDoc(ref(como(DONO_B), "p3"), prodDados({ grupos: GRUPOS })));
+  await assertFails(setDoc(ref(anonimo(), "p3"), prodDados({ grupos: GRUPOS })));
+  await assertFails(setDoc(ref(como(DONO_A), "p3"), prodDados({ grupos: "bacon" }))); // não é lista
+  await assertFails(setDoc(ref(como(DONO_A), "p3"), prodDados({ grupos: Array(11).fill(GRUPOS[0]) }))); // mais de 10 grupos
+  await assertFails(setDoc(ref(como(DONO_A), "p3"), prodDados({ custoBacon: 100 }))); // custo nunca no produto público
+});
+
+test("adicionais: custo da opção só na receita privada (custosOpcoes); tipo errado é negado", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "restaurantes", REST_A, "produtos", "p1"),
+      { nome: "X-Salada", precoCentavos: 1500, ativo: true, grupos: GRUPOS });
+  });
+  const db = como(DONO_A);
+  await assertSucceeds(setDoc(recRef(db), recDados({ custosOpcoes: { o_bacon: 1800000 } })));
+  await assertSucceeds(setDoc(recRef(db), recDados())); // receita antiga, sem custosOpcoes
+  await assertFails(setDoc(recRef(db), recDados({ custosOpcoes: "barato" }))); // não é mapa
+  await assertFails(getDoc(recRef(anonimo()))); // custo continua privado
+  await assertFails(setDoc(recRef(como(DONO_B)), recDados({ custosOpcoes: { o_bacon: 1 } })));
+});
