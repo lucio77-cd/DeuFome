@@ -183,7 +183,8 @@ export function criar(tag, atributos = {}, ...filhos) {
   for (const [chave, valor] of Object.entries(atributos)) {
     if (chave === "class") no.className = valor;
     else if (chave === "texto") no.textContent = valor;
-    else if (chave.startsWith("data-")) no.setAttribute(chave, valor);
+    // Atributos que não têm propriedade com o mesmo nome: atribuir direto seria ignorado pelo navegador
+    else if (/^(data-|aria-)/.test(chave) || chave === "inputmode" || chave === "maxlength") no.setAttribute(chave, valor);
     else no[chave] = valor;
   }
   no.append(...filhos);

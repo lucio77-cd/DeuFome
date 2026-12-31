@@ -127,7 +127,8 @@ conteudo.addEventListener("click", (evento) => {
 });
 
 // ---------- Adicionais: escolha das opções do produto ----------
-// Produto com grupos abre esta janela: radio quando o máximo é 1, checkbox quando é mais.
+// Produto com grupos abre esta janela: radio só no "escolha exatamente 1"; o resto é checkbox
+// (radio marcado não desmarca: num grupo opcional o cliente ficaria preso à escolha).
 // O preço atualiza a cada toque e o botão só libera com mínimo/máximo respeitados.
 let escolhaAtual = null; // { produto, grupos, dialogo }
 
@@ -174,7 +175,7 @@ function abrirEscolha(produto, grupos) {
           criar("small", { class: "texto-suave", "data-aviso-grupo": grupo.id, texto: "" })),
         ...grupo.opcoes.map((opcao) => criar("label", { class: "opcao-linha" },
           criar("input", {
-            type: grupo.maximo === 1 ? "radio" : "checkbox",
+            type: grupo.minimo === 1 && grupo.maximo === 1 ? "radio" : "checkbox",
             name: `grupo-${grupo.id}`,
             "data-grupo": grupo.id, "data-grupo-nome": grupo.nome,
             "data-opcao": opcao.id, "data-nome": opcao.nome, "data-preco": String(opcao.precoCentavos)
@@ -191,6 +192,10 @@ function abrirEscolha(produto, grupos) {
     if (!input) return;
     // Acima do máximo: desfaz o toque e avisa, em vez de deixar o botão travado sem explicação
     const grupo = grupos.find((g) => g.id === input.dataset.grupo);
+    // Opcional de no máximo 1: marcar outra troca a escolha (tocar na marcada desmarca)
+    if (grupo && input.checked && grupo.maximo === 1) {
+      dialogo.querySelectorAll(`input[data-grupo="${grupo.id}"]`).forEach((outro) => { outro.checked = outro === input; });
+    }
     if (grupo && input.checked && grupo.maximo > 1) {
       const marcadas = dialogo.querySelectorAll(`input[data-grupo="${grupo.id}"]:checked`).length;
       if (marcadas > grupo.maximo) {
