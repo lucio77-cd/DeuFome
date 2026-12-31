@@ -7,6 +7,15 @@
   <link rel="stylesheet" href="/css/base.css"><link rel="stylesheet" href="/css/cliente.css">
 </head>
 <body>
+<div class="entrada-agua" id="entradaAgua" aria-hidden="true"><div class="entrada-palco"><div class="entrada-brilho"></div><div class="entrada-anel"></div><div class="entrada-anel anel-2"></div><div class="entrada-anel anel-3"></div><div class="entrada-nome"><span>deu</span><span class="nome-2">fome</span></div></div></div>
+<noscript><style>.entrada-agua{display:none}</style></noscript>
+<script>
+(function(){var e=document.getElementById('entradaAgua');if(!e)return;
+try{if(sessionStorage.getItem('deufome-entrada')){e.remove();return;}sessionStorage.setItem('deufome-entrada','1');}catch(_){}
+var fim=function(){e.classList.add('pulou');setTimeout(function(){e.remove();},300);};
+e.addEventListener('pointerdown',fim,{once:true});
+setTimeout(function(){if(e.isConnected)e.remove();},2600);})();
+</script>
 <header class="topo"><a class="topo-link" href="/" aria-label="Deu Fome, início"><img class="logo" src="/marca/logo.svg" alt="Deu Fome" width="75" height="54"></a></header>
 <main class="container cliente-container">
   <section class="hero">
