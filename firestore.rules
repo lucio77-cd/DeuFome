@@ -70,7 +70,14 @@ service cloud.firestore {
         && (!('aceitaRetirada' in data) || data.aceitaRetirada is bool)
         && (!('endereco' in data) || (data.endereco is string && data.endereco.size() <= 160))
         && (!(('aceitaRetirada' in data) && data.aceitaRetirada == true)
-          || (('endereco' in data) && data.endereco is string && data.endereco.size() >= 5));
+          || (('endereco' in data) && data.endereco is string && data.endereco.size() >= 5))
+        // Tempo estimado, taxa por bairro e pedido mínimo: opcionais (ausente = desligado).
+        // As regras não iteram taxasBairro: aqui só tipo/tamanho; a validação fina de cada
+        // bairro é do painel ao salvar e do servidor ao precificar (api/_entrega.js).
+        && (!('tempoPreparoMin' in data) || (data.tempoPreparoMin is int && data.tempoPreparoMin >= 0 && data.tempoPreparoMin <= 240))
+        && (!('tempoEntregaMin' in data) || (data.tempoEntregaMin is int && data.tempoEntregaMin >= 0 && data.tempoEntregaMin <= 240))
+        && (!('pedidoMinimoCentavos' in data) || (data.pedidoMinimoCentavos is int && data.pedidoMinimoCentavos >= 0 && data.pedidoMinimoCentavos <= 1000000))
+        && (!('taxasBairro' in data) || (data.taxasBairro is list && data.taxasBairro.size() <= 50));
     }
 
     function validCategoryFields(data) {
@@ -166,7 +173,7 @@ service cloud.firestore {
       // O gestor só altera os campos de configuração, validados ("ativo" não muda pelo navegador)
       allow update: if isGestor()
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['nome', 'taxaEntregaCentavos', 'horarioAbertura', 'horarioFechamento', 'aberto', 'endereco', 'aceitaRetirada', 'atualizadoEm'])
+          .hasOnly(['nome', 'taxaEntregaCentavos', 'horarioAbertura', 'horarioFechamento', 'aberto', 'endereco', 'aceitaRetirada', 'tempoPreparoMin', 'tempoEntregaMin', 'pedidoMinimoCentavos', 'taxasBairro', 'atualizadoEm'])
         && validRestaurantData(request.resource.data)
         && request.resource.data.atualizadoEm == request.time;
       // Restaurante nunca é apagado pelo app: desative em vez de excluir (apagar só pelo Console)

@@ -61,6 +61,17 @@
           <p id="dicaHorario" class="texto-suave" aria-live="polite"></p>
           <div class="campo"><label for="enderecoRestaurante">Endereço do restaurante (para retirada)</label><input id="enderecoRestaurante" maxlength="160" placeholder="Rua, número, bairro"></div>
           <label class="check-linha"><input id="aceitaRetirada" type="checkbox"> Aceita retirada no balcão</label>
+          <div class="grade-dois">
+            <div class="campo"><label for="tempoPreparo">Tempo de preparo (min, 0 = não mostrar)</label><input id="tempoPreparo" inputmode="numeric" placeholder="Ex.: 30"></div>
+            <div class="campo"><label for="tempoEntrega">Tempo de entrega (min, além do preparo)</label><input id="tempoEntrega" inputmode="numeric" placeholder="Ex.: 20"></div>
+            <div class="campo"><label for="pedidoMinimo">Pedido mínimo em produtos (R$, 0 = sem mínimo)</label><input id="pedidoMinimo" inputmode="decimal" placeholder="0,00"></div>
+          </div>
+          <div class="editor-grupos">
+            <h3>Taxa de entrega por bairro (opcional)</h3>
+            <p class="texto-suave">Com bairros cadastrados, o cliente escolhe o bairro no carrinho e paga a taxa dele; bairro fora da lista não recebe entrega. Sem nenhum bairro, vale a taxa única acima.</p>
+            <div id="listaBairros"></div>
+            <button class="btn btn-secundario btn-pequeno" type="button" id="addBairro">+ Adicionar bairro</button>
+          </div>
           <label class="check-linha"><input id="aberto" type="checkbox"> Aceitando pedidos agora (desmarque para pausar tudo)</label>
           <button class="btn btn-bloco" type="submit">Salvar configurações</button>
         </form>

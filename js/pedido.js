@@ -123,6 +123,10 @@ function desenhar(p) {
   }
   if (retirada && p.enderecoRetirada) detalhes.append(linha("Buscar em", p.enderecoRetirada));
   if (p.primeiroNome) detalhes.append(linha(retirada ? "Retirar em nome de" : "Entregar para", p.primeiroNome));
+  // Previsão gravada na criação do pedido (sem prometer horário exato nem contagem regressiva)
+  if (Number.isInteger(p.tempoEstimadoMin) && p.tempoEstimadoMin > 0 && !cancelado) {
+    detalhes.append(linha("Previsão", `cerca de ${p.tempoEstimadoMin} min`));
+  }
   detalhes.append(linha("Enviado em", formatarDataHora(p.criadoEm)));
 
   const blocos = [topo, resumo, detalhes];

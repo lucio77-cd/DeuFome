@@ -21,6 +21,7 @@ const { gravarResumo } = require("./_status");
 const { diaSP, FAIXAS_ETARIAS, COMO_CONHECEU } = require("./_status-regras");
 const { normalizarCodigo, avaliarCupom } = require("./_cupom");
 const { agruparItens, precoDaLinha, custoDaLinha, chaveLinha } = require("./_preco");
+const { taxaDoPedido, tempoEstimadoMin, pedidoMinimoCentavos } = require("./_entrega");
 const { lerConfig, normalizarCodigo: normalizarCodigoIndicacao, descontoDePontos } = require("./_indicacao");
 
 const FUSO = "America/Sao_Paulo";
@@ -129,6 +130,10 @@ async function criarPedido(db, corpo, ip, clienteUid) {
   // (página antiga em cache ou cliente trocando de opção): o pedido guarda vazio.
   const endereco = retirada ? "" : texto(entrega.endereco, "endereço", 5, 160);
   const referencia = retirada ? "" : texto(entrega.referencia, "referência", 0, 80);
+  // Bairro de ENTREGA (operacional, define a taxa quando há taxa por bairro): é outra coisa que
+  // o bairro de análise do consentimento. Na retirada é ignorado e não é gravado.
+  const bairroId = retirada ? "" : String(entrega.bairroId || "").slice(0, 64);
+  const bairroNome = retirada ? "" : texto(entrega.bairro, "bairro", 0, 60);
   const observacao = texto(corpo.observacao, "observação", 0, 200);
 
   const forma = String(pagamento.forma || "");
@@ -162,7 +167,7 @@ async function criarPedido(db, corpo, ip, clienteUid) {
     restauranteId,
     linhasPedidas.map((l) => [chaveLinha(l.produtoId, l.opcoes), l.quantidade])
       .sort((a, b) => (a[0] < b[0] ? -1 : 1)),
-    nome, telefone, tipoPedido, endereco, referencia, observacao, forma, trocoPara, codigoCupom, totalEsperado, consentimento, analise,
+    nome, telefone, tipoPedido, endereco, referencia, bairroId, bairroNome, observacao, forma, trocoPara, codigoCupom, totalEsperado, consentimento, analise,
     codigoIndicacao, usarPontos
   ]));
 
@@ -311,7 +316,20 @@ async function criarPedido(db, corpo, ip, clienteUid) {
     // Na retirada a taxa é zero — inclusive a "original": guardar a taxa de entrega aqui faria o
     // resumo contar um frete grátis que ninguém deu (descontoEntrega = original − cobrada) e o
     // painel mostraria "frete grátis" num pedido que nunca teve entrega.
-    const taxaOriginal = retirada ? 0 : (Number.isInteger(rest.taxaEntregaCentavos) ? rest.taxaEntregaCentavos : 0);
+    // Taxa: retirada zero; com taxa por bairro, a do bairro escolhido (fora da lista = recusa
+    // com saída na mensagem); sem lista, a taxa única de sempre. Inclusive a "original" zero na
+    // retirada, para o resumo não contar um frete grátis que ninguém deu.
+    const taxaInfo = taxaDoPedido(rest, { tipoPedido, bairroId, bairroNome });
+    if (!taxaInfo.ok) throw new ErroPedido(409, taxaInfo.motivo, { codigo: taxaInfo.codigo });
+    const taxaOriginal = taxaInfo.taxaCentavos;
+    // Pedido mínimo da loja: sobre os produtos (com adicionais), antes de cupom/pontos, nos dois tipos
+    const minimoLoja = pedidoMinimoCentavos(rest);
+    if (minimoLoja > 0 && subtotal < minimoLoja) {
+      throw new ErroPedido(409,
+        `O pedido mínimo deste restaurante é ${moeda(minimoLoja)} em produtos. Adicione mais itens para continuar.`,
+        { codigo: "pedido_minimo", pedidoMinimoCentavos: minimoLoja });
+    }
+    const tempoEstimado = tempoEstimadoMin(rest, tipoPedido); // null = restaurante não cadastrou previsão
 
     // Cupom: validado AQUI, dentro da transação, com o contador de usos lido no mesmo instante.
     // Dois pedidos simultâneos com o último uso: o Firestore repete o segundo, que então vê o limite
@@ -396,6 +414,7 @@ async function criarPedido(db, corpo, ip, clienteUid) {
       numero,
       tipo: tipoPedido,                 // "entrega" ou "retirada" (pedidos antigos, sem o campo, são entrega)
       ...(retirada ? { enderecoRetirada } : {}), // onde o cliente busca (endereço do restaurante, público)
+      ...(tempoEstimado ? { tempoEstimadoMin: tempoEstimado } : {}), // previsão congelada na criação
       status: "novo",
       restauranteId,
       restauranteNome: rest.nome,
@@ -411,7 +430,7 @@ async function criarPedido(db, corpo, ip, clienteUid) {
       cupom: cupomUsado,                // { codigo, tipo, valor } ou null
       totalCentavos: total,
       cliente: { nome, telefone },
-      entrega: { endereco, referencia }, // na retirada, os dois vazios: nada do endereço do cliente é gravado
+      entrega: { endereco, referencia, ...(taxaInfo.bairro ? { bairroId: taxaInfo.bairro.id, bairro: taxaInfo.bairro.nome } : {}) }, // retirada: vazios, nada do cliente é gravado
       observacao,
       pagamento: { forma, trocoParaCentavos: trocoPara },
       custoCompleto,
@@ -436,6 +455,7 @@ async function criarPedido(db, corpo, ip, clienteUid) {
       numero,
       tipo: tipoPedido,
       ...(retirada ? { enderecoRetirada } : {}), // endereço do RESTAURANTE (público): é onde o cliente busca
+      ...(tempoEstimado ? { tempoEstimadoMin: tempoEstimado } : {}), // previsão (sem bairro: dado do cliente não vai ao público)
       status: "novo",
       restauranteNome: rest.nome,
       primeiroNome: nome.split(" ")[0].slice(0, 30),

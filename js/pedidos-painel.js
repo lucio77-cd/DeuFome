@@ -221,7 +221,7 @@ function cartao(p) {
       criar("a", { href: `tel:${telefone}`, texto: formatarTelefone(telefone) }), " · ",
       criar("a", { href: `https://wa.me/55${telefone}`, target: "_blank", rel: "noopener", texto: "WhatsApp" })),
     // Na retirada não há endereço do cliente (o servidor nem grava): nada de linha vazia com 📍
-    retirada ? "" : criar("p", { texto: `📍 ${entrega.endereco || ""}${entrega.referencia ? ` — ${entrega.referencia}` : ""}` }),
+    retirada ? "" : criar("p", { texto: `📍 ${entrega.endereco || ""}${entrega.bairro ? ` · Bairro: ${entrega.bairro}` : ""}${entrega.referencia ? ` — ${entrega.referencia}` : ""}` }),
     criar("ul", { class: "pedido-itens" },
       ...itens.map((i) => criar("li", {},
         `${i.quantidade}× ${i.nome} — ${formatarMoeda(i.subtotalCentavos)}`,

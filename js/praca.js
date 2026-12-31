@@ -2,7 +2,7 @@
 import "./indicacao-link.js"; // guarda o ?ref= do convite antes de ir para o cardápio
 import { db, RESTAURANTE_ID } from "./firebase-config.js";
 import { $, criar, mensagemErroFirebase } from "./utils.js";
-import { statusRestaurante, textoTaxa } from "./cliente.js";
+import { statusRestaurante, textoTaxa, textoTempo } from "./cliente.js";
 import { collection, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const lista = $("#lista");
@@ -35,7 +35,7 @@ function desenhar() {
       criar("div", { class: "restaurante-topo" },
         criar("strong", { class: "restaurante-nome", texto: r.nome || "Restaurante" }),
         criar("span", { class: `selo ${status.classe}`, texto: status.texto })),
-      criar("p", { class: "texto-suave restaurante-info", texto: `${textoTaxa(r)} · ${status.detalhe}` })
+      criar("p", { class: "texto-suave restaurante-info", texto: [textoTaxa(r), textoTempo(r), status.detalhe].filter(Boolean).join(" · ") })
     ));
   }
 }

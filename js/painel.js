@@ -20,6 +20,8 @@ let produtos = [];
 // Editor de adicionais do produto: [{ id, nome, minimo, maximo, opcoes: [{ id, nome, precoTexto }] }]
 // O id de grupo/opção existente é preservado ao editar (o custo da opção aponta para ele).
 let gruposEditor = [];
+// Editor de taxa por bairro: [{ id, bairro, taxaTexto }] — id preservado ao editar
+let bairrosEditor = [];
 
 // ---------- Utilitários de tela ----------
 // Enquanto carrega, o conteúdo fica bloqueado: ninguém salva com dados de outro restaurante na tela
@@ -44,6 +46,8 @@ function limparDados() {
   $("#listaCategorias").replaceChildren();
   $("#listaProdutos").replaceChildren();
   $("#configForm").reset();
+  bairrosEditor = [];
+  renderBairros();
   $("#categoriaForm").reset();
   limparProdutoForm();
   $("#dicaHorario").textContent = "";
@@ -190,6 +194,13 @@ async function carregarPainel(minha) {
     $("#aberto").checked = dados.aberto === true;
     $("#enderecoRestaurante").value = dados.endereco || ""; // restaurantes antigos podem não ter o campo
     $("#aceitaRetirada").checked = dados.aceitaRetirada === true;
+    $("#tempoPreparo").value = dados.tempoPreparoMin || "";
+    $("#tempoEntrega").value = dados.tempoEntregaMin || "";
+    $("#pedidoMinimo").value = dados.pedidoMinimoCentavos ? centavosParaTexto(dados.pedidoMinimoCentavos) : "";
+    bairrosEditor = (Array.isArray(dados.taxasBairro) ? dados.taxasBairro : [])
+      .filter((b) => b && b.id && b.bairro)
+      .map((b) => ({ id: b.id, bairro: b.bairro, taxaTexto: centavosParaTexto(b.taxaCentavos || 0) }));
+    renderBairros();
     atualizarDicaHorario();
 
     categorias = cats.docs.map((item) => ({ id: item.id, ...item.data() }));
@@ -229,6 +240,61 @@ function atualizarDicaHorario() {
 $("#abertura").addEventListener("input", atualizarDicaHorario);
 $("#fechamento").addEventListener("input", atualizarDicaHorario);
 
+// ---------- Taxa por bairro (editor nas Configurações) ----------
+function renderBairros() {
+  const lista = $("#listaBairros");
+  if (!lista) return;
+  lista.replaceChildren(...bairrosEditor.map((b, i) => criar("div", { class: "form-linha" },
+    criar("div", { class: "campo" },
+      criar("label", { texto: "Bairro" }),
+      criar("input", { maxlength: "60", placeholder: "Ex.: Centro", value: b.bairro, "data-bairro-nome": String(i) })),
+    criar("div", { class: "campo" },
+      criar("label", { texto: "Taxa (R$)" }),
+      criar("input", { inputmode: "decimal", placeholder: "0,00", value: b.taxaTexto, "data-bairro-taxa": String(i) })),
+    criar("button", { class: "btn btn-secundario btn-pequeno", type: "button", texto: "Remover", "data-bairro-remover": String(i) })
+  )));
+}
+// Lê o editor conferindo tudo: nome, taxa, bairro repetido e teto de 50
+function lerBairrosEditor() {
+  document.querySelectorAll("[data-bairro-nome]").forEach((el) => { bairrosEditor[Number(el.dataset.bairroNome)].bairro = el.value; });
+  document.querySelectorAll("[data-bairro-taxa]").forEach((el) => { bairrosEditor[Number(el.dataset.bairroTaxa)].taxaTexto = el.value; });
+  if (bairrosEditor.length > 50) throw new Error("No máximo 50 bairros com taxa própria.");
+  const nomes = new Set();
+  return bairrosEditor.map((b) => {
+    const bairro = String(b.bairro || "").replace(/\s+/g, " ").trim();
+    if (bairro.length < 1 || bairro.length > 60) throw new Error("Informe o nome de cada bairro da lista (ou remova a linha).");
+    const chave = bairro.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    if (nomes.has(chave)) throw new Error(`O bairro "${bairro}" está repetido na lista.`);
+    nomes.add(chave);
+    const taxaCentavos = paraCentavos(b.taxaTexto || "0");
+    if (taxaCentavos === null || taxaCentavos > TAXA_MAXIMA) throw new Error(`Taxa do bairro "${bairro}" inválida (de R$ 0,00 a R$ 1.000,00).`);
+    return { id: b.id, bairro, taxaCentavos };
+  });
+}
+$("#addBairro").addEventListener("click", () => {
+  // Guarda o que já foi digitado antes de redesenhar
+  document.querySelectorAll("[data-bairro-nome]").forEach((el) => { bairrosEditor[Number(el.dataset.bairroNome)].bairro = el.value; });
+  document.querySelectorAll("[data-bairro-taxa]").forEach((el) => { bairrosEditor[Number(el.dataset.bairroTaxa)].taxaTexto = el.value; });
+  if (bairrosEditor.length >= 50) { toast("No máximo 50 bairros com taxa própria.", "erro"); return; }
+  bairrosEditor.push({ id: novoIdOpcao("b_"), bairro: "", taxaTexto: "" });
+  renderBairros();
+});
+$("#listaBairros").addEventListener("click", (evento) => {
+  const botao = evento.target.closest("button[data-bairro-remover]");
+  if (!botao) return;
+  document.querySelectorAll("[data-bairro-nome]").forEach((el) => { bairrosEditor[Number(el.dataset.bairroNome)].bairro = el.value; });
+  document.querySelectorAll("[data-bairro-taxa]").forEach((el) => { bairrosEditor[Number(el.dataset.bairroTaxa)].taxaTexto = el.value; });
+  bairrosEditor.splice(Number(botao.dataset.bairroRemover), 1);
+  renderBairros();
+});
+function lerTempo(id, rotulo) {
+  const texto = $(id).value.trim();
+  if (!texto) return 0;
+  const valor = Number(texto);
+  if (!Number.isInteger(valor) || valor < 0 || valor > 240) throw new Error(`${rotulo} inválido (de 0 a 240 minutos).`);
+  return valor;
+}
+
 $("#configForm").addEventListener("submit", (evento) => {
   evento.preventDefault();
   const id = restauranteId;
@@ -248,6 +314,14 @@ $("#configForm").addEventListener("submit", (evento) => {
       throw new Error("Para aceitar retirada no balcão, informe o endereço do restaurante (rua, número, bairro).");
     }
 
+    const tempoPreparoMin = lerTempo("#tempoPreparo", "Tempo de preparo");
+    const tempoEntregaMin = lerTempo("#tempoEntrega", "Tempo de entrega");
+    const pedidoMinimoCentavos = paraCentavos($("#pedidoMinimo").value || "0");
+    if (pedidoMinimoCentavos === null || pedidoMinimoCentavos > PRECO_MAXIMO) {
+      throw new Error("Pedido mínimo inválido (de R$ 0,00 a R$ 10.000,00).");
+    }
+    const taxasBairro = lerBairrosEditor();
+
     await updateDoc(doc(db, "restaurantes", id), {
       nome,
       taxaEntregaCentavos: taxa,
@@ -255,6 +329,10 @@ $("#configForm").addEventListener("submit", (evento) => {
       horarioFechamento: fechamento,
       endereco,
       aceitaRetirada,
+      tempoPreparoMin,
+      tempoEntregaMin,
+      pedidoMinimoCentavos,
+      taxasBairro,
       aberto: $("#aberto").checked,
       atualizadoEm: serverTimestamp()
     });

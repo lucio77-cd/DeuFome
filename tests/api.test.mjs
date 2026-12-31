@@ -963,3 +963,135 @@ test("adicionais: produto sem grupos e corpo antigo sem opcoes continuam iguais 
   assert.equal(p.itens[0].precoBaseCentavos, 1500);
   assert.equal(p.itens[0].precoCentavos, 1500);
 });
+
+// ---------- Tempo estimado, taxa por bairro e pedido mínimo ----------
+// Subtotal 3600. Bairros: Centro 300, São José 800. Taxa única (sem lista): 500.
+const BAIRROS = [
+  { id: "b_centro", bairro: "Centro", taxaCentavos: 300 },
+  { id: "b_saojose", bairro: "São José", taxaCentavos: 800 }
+];
+const configurarEntrega = (extra = {}) => banco.gravar(R, {
+  nome: "Lanchonete Teste", ativo: true, aberto: true, horarioAbertura: "00:00", horarioFechamento: "00:00",
+  taxaEntregaCentavos: 500, aceitaRetirada: true, endereco: ENDERECO_RESTAURANTE, ...extra
+});
+const pedirEntrega = (n, extra = {}, token = `cli${n}`) => chamar(criarPedido, {
+  corpo: corpoPedido(chaveDe(n), extra), ip: `10.9.0.${n}`, token
+});
+
+test("tempo estimado: entrega soma preparo+entrega, retirada só preparo, ausente não grava", async () => {
+  configurarEntrega({ tempoPreparoMin: 30, tempoEntregaMin: 20 });
+  const entrega = await pedirEntrega(1, { totalEsperadoCentavos: 4100 });
+  assert.equal(entrega.codigo, 201, JSON.stringify(entrega.corpo));
+  assert.equal(pedidoDoc(entrega.corpo.pedidoId).tempoEstimadoMin, 50);
+  assert.equal(acompDoc(entrega.corpo.pedidoId).tempoEstimadoMin, 50);
+  const retirada = await pedirRetirada(2);
+  assert.equal(retirada.codigo, 201, JSON.stringify(retirada.corpo));
+  assert.equal(pedidoDoc(retirada.corpo.pedidoId).tempoEstimadoMin, 30);
+  // Sem tempo cadastrado: campo ausente (a tela não mostra previsão)
+  configurarEntrega();
+  const semTempo = await pedirEntrega(3, { totalEsperadoCentavos: 4100 });
+  assert.equal(semTempo.codigo, 201, JSON.stringify(semTempo.corpo));
+  assert.equal(pedidoDoc(semTempo.corpo.pedidoId).tempoEstimadoMin, undefined);
+  assert.equal(acompDoc(semTempo.corpo.pedidoId).tempoEstimadoMin, undefined);
+});
+
+test("taxa por bairro: taxa do bairro escolhido, bairro gravado só no pedido completo", async () => {
+  configurarEntrega({ taxasBairro: BAIRROS });
+  const r = await pedirEntrega(1, {
+    totalEsperadoCentavos: 3900, // 3600 + 300 do Centro (não os 500 da taxa única)
+    entrega: { endereco: "Rua A, 10", referencia: "", bairroId: "b_centro", bairro: "Centro" }
+  });
+  assert.equal(r.codigo, 201, JSON.stringify(r.corpo));
+  const p = pedidoDoc(r.corpo.pedidoId);
+  assert.equal(p.taxaEntregaCentavos, 300);
+  assert.equal(p.taxaOriginalCentavos, 300);
+  assert.equal(p.entrega.bairro, "Centro");
+  assert.equal(p.entrega.bairroId, "b_centro");
+  assert.ok(!JSON.stringify(acompDoc(r.corpo.pedidoId)).includes("Centro"), "bairro do cliente não vai ao público");
+});
+
+test("taxa por bairro: frete grátis zera a taxa do bairro (validar-cupom e criar-pedido)", async () => {
+  configurarEntrega({ taxasBairro: BAIRROS });
+  banco.gravar(`${R}/cupons/FRETE`, { codigo: "FRETE", tipo: "frete_gratis", valor: 0, minimoCentavos: 0, validadeAte: null, limiteUsos: null, usos: 0, ativo: true });
+  const itens = [{ produtoId: "p1", quantidade: 2 }, { produtoId: "p2", quantidade: 1 }];
+  const previa = await chamar(validarCupom, {
+    corpo: { restauranteId: "r1", codigo: "FRETE", itens, bairroId: "b_saojose" }
+  });
+  assert.equal(previa.codigo, 200, JSON.stringify(previa.corpo));
+  assert.equal(previa.corpo.taxaCentavos, 0);
+  assert.equal(previa.corpo.totalCentavos, 3600);
+  const r = await pedirEntrega(1, {
+    totalEsperadoCentavos: 3600, cupom: "FRETE",
+    entrega: { endereco: "Rua A, 10", referencia: "", bairroId: "b_saojose" }
+  });
+  assert.equal(r.codigo, 201, JSON.stringify(r.corpo));
+  assert.equal(pedidoDoc(r.corpo.pedidoId).taxaOriginalCentavos, 800); // a taxa do bairro, perdoada pelo cupom
+  assert.equal(pedidoDoc(r.corpo.pedidoId).taxaEntregaCentavos, 0);
+});
+
+test("bairro fora da área ou não escolhido: 409 com saída, nada gravado; validar-cupom avisa igual", async () => {
+  configurarEntrega({ taxasBairro: BAIRROS });
+  const outro = await pedirEntrega(1, {
+    totalEsperadoCentavos: 4100,
+    entrega: { endereco: "Rua A, 10", referencia: "", bairroId: "outro", bairro: "Interior" }
+  });
+  assert.equal(outro.codigo, 409);
+  assert.equal(outro.corpo.codigo, "bairro_fora_da_area");
+  assert.match(outro.corpo.erro, /retirar no balcão/); // saída, não só bloqueio
+  const semEscolha = await pedirEntrega(2, { totalEsperadoCentavos: 4100 });
+  assert.equal(semEscolha.codigo, 409);
+  assert.equal(semEscolha.corpo.codigo, "bairro_fora_da_area");
+  assert.equal(resumo(), undefined);
+  banco.gravar(`${R}/cupons/PROMO10`, { codigo: "PROMO10", tipo: "percentual", valor: 10, minimoCentavos: 0, validadeAte: null, limiteUsos: null, usos: 0, ativo: true });
+  const previa = await chamar(validarCupom, {
+    corpo: { restauranteId: "r1", codigo: "PROMO10", itens: [{ produtoId: "p1", quantidade: 1 }], bairroId: "outro" }
+  });
+  assert.equal(previa.codigo, 409);
+  assert.equal(previa.corpo.codigo, "bairro_fora_da_area");
+});
+
+test("sem lista de bairros: taxa única atual e corpo antigo sem bairro (regressão); retirada ignora bairro", async () => {
+  const id = await novoPedido(); // corpo antigo, sem bairroId: 3600 + 500
+  assert.equal(pedidoDoc(id).taxaEntregaCentavos, 500);
+  assert.equal(pedidoDoc(id).entrega.bairro, undefined);
+  configurarEntrega({ taxasBairro: BAIRROS });
+  const retirada = await pedirRetirada(2, { entrega: { endereco: "", referencia: "", bairroId: "outro" } });
+  assert.equal(retirada.codigo, 201, JSON.stringify(retirada.corpo));
+  assert.deepEqual(pedidoDoc(retirada.corpo.pedidoId).entrega, { endereco: "", referencia: "" });
+});
+
+test("pedido mínimo: abaixo recusa entrega e retirada; sobre o subtotal com adicionais", async () => {
+  configurarEntrega({ pedidoMinimoCentavos: 4000 });
+  const entrega = await pedirEntrega(1, { totalEsperadoCentavos: 4100 }); // subtotal 3600 < 4000
+  assert.equal(entrega.codigo, 409);
+  assert.equal(entrega.corpo.codigo, "pedido_minimo");
+  assert.equal(entrega.corpo.pedidoMinimoCentavos, 4000);
+  const retirada = await pedirRetirada(2);
+  assert.equal(retirada.codigo, 409);
+  assert.equal(retirada.corpo.codigo, "pedido_minimo");
+  assert.equal(resumo(), undefined);
+  // Com adicional o subtotal passa do mínimo (1500 + 500 bacon + 2x600... aqui: 2x(1500+500)=4000)
+  semearAdicionais();
+  const comAdicional = await pedirCom(3, [{ produtoId: "p1", quantidade: 2, opcoes: ESCOLHA }], 4500);
+  assert.equal(comAdicional.codigo, 201, JSON.stringify(comAdicional.corpo));
+  // Cupom não derruba o mínimo: ele é sobre os produtos, antes do desconto
+  banco.gravar(`${R}/cupons/PROMO10`, { codigo: "PROMO10", tipo: "percentual", valor: 10, minimoCentavos: 0, validadeAte: null, limiteUsos: null, usos: 0, ativo: true });
+  const comCupom = await pedirCom(4, [{ produtoId: "p1", quantidade: 2, opcoes: ESCOLHA }], 4100, { cupom: "PROMO10" });
+  assert.equal(comCupom.codigo, 201, JSON.stringify(comCupom.corpo));
+});
+
+test("reenvio com a mesma chave mudando só o bairro é recusado (bairro na assinatura)", async () => {
+  configurarEntrega({ taxasBairro: BAIRROS });
+  const corpo = (bairroId, total) => corpoPedido(chaveDe(1), {
+    totalEsperadoCentavos: total,
+    entrega: { endereco: "Rua A, 10", referencia: "", bairroId }
+  });
+  const a = await chamar(criarPedido, { corpo: corpo("b_centro", 3900), ip: "10.9.9.1", token: "cli1" });
+  assert.equal(a.codigo, 201, JSON.stringify(a.corpo));
+  const b = await chamar(criarPedido, { corpo: corpo("b_saojose", 4400), ip: "10.9.9.1", token: "cli1" });
+  assert.equal(b.codigo, 409);
+  assert.equal(b.corpo.codigo, "reenvio_diferente");
+  const c = await chamar(criarPedido, { corpo: corpo("b_centro", 3900), ip: "10.9.9.1", token: "cli1" });
+  assert.equal(c.codigo, 200);
+  assert.equal(c.corpo.duplicado, true);
+});

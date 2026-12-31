@@ -40,8 +40,10 @@ export function statusRestaurante(r, agora = new Date()) {
 }
 
 export function textoTaxa(r) {
+  // Com taxa por bairro, o valor certo só aparece no carrinho ao escolher o bairro
+  const temBairros = Array.isArray(r.taxasBairro) && r.taxasBairro.length > 0;
   const taxa = Number(r.taxaEntregaCentavos || 0);
-  const entrega = taxa > 0 ? `Entrega ${formatarMoeda(taxa)}` : "Entrega grátis";
+  const entrega = temBairros ? "Entrega por bairro" : taxa > 0 ? `Entrega ${formatarMoeda(taxa)}` : "Entrega grátis";
   // Retirada só é anunciada com a chave ligada e o endereço cadastrado (igual ao servidor)
   const retirada = r.aceitaRetirada === true && String(r.endereco || "").trim() ? " · Retirada grátis" : "";
   return entrega + retirada;
@@ -49,4 +51,13 @@ export function textoTaxa(r) {
 
 export function textoHorario(r) {
   return `Das ${r.horarioAbertura} às ${r.horarioFechamento}`;
+}
+
+// Previsão mostrada ao cliente: preparo + entrega (só preparo na retirada).
+// Sem tempo de preparo cadastrado, não promete nada (texto vazio).
+export function textoTempo(r, tipoPedido = "entrega") {
+  const preparo = Number.isInteger(r.tempoPreparoMin) ? r.tempoPreparoMin : 0;
+  if (!preparo) return "";
+  const entrega = tipoPedido === "retirada" ? 0 : (Number.isInteger(r.tempoEntregaMin) ? r.tempoEntregaMin : 0);
+  return `⏱ cerca de ${preparo + entrega} min`;
 }

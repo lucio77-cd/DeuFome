@@ -4,7 +4,7 @@
 // dentro da transação do pedido. O desconto é sempre calculado aqui no servidor, com preços do Firestore.
 //
 // Corpo: { restauranteId, codigo, itens: [{ produtoId, quantidade, opcoes?: [{ grupoId, opcaoId }] }],
-//          tipo?: "entrega" | "retirada" } — o subtotal já inclui os adicionais (api/_preco.js, mesma
+//          tipo?: "entrega" | "retirada", bairroId?: string, bairro?: string } — o subtotal já inclui os adicionais (api/_preco.js, mesma
 //          função do criar-pedido), então cupom percentual/fixo incide sobre base + opções.
 // Resposta 200: { ok, codigo, tipo, valor, subtotalCentavos, descontoCentavos, taxaCentavos, totalCentavos }
 // Erros: 400 (dados), 409 { codigo: "cupom_invalido" | "produto_indisponivel" | "opcoes_invalidas" }, 429
@@ -12,6 +12,7 @@
 const { ErroPedido, iniciarFirebase, hash, limitarPorJanela, janelaEsgotada, ipDoCliente, lerCorpo } = require("./_comum");
 const { normalizarCodigo, avaliarCupom } = require("./_cupom");
 const { agruparItens, precoDaLinha } = require("./_preco");
+const { taxaDoPedido } = require("./_entrega");
 
 const ID_RE = /^[A-Za-z0-9]{1,64}$/;
 const JANELA_MS = 10 * 60 * 1000;
@@ -80,7 +81,14 @@ async function validar(db, corpo, ip) {
   if (tipoPedido === "retirada" && !(rest.aceitaRetirada === true && String(rest.endereco || "").trim())) {
     throw new ErroPedido(409, "Este restaurante não está aceitando retirada no balcão no momento. Escolha entrega para continuar.", { codigo: "retirada_indisponivel" });
   }
-  const taxa = tipoPedido === "retirada" ? 0 : (Number.isInteger(rest.taxaEntregaCentavos) ? rest.taxaEntregaCentavos : 0);
+  // Taxa igual à do criar-pedido: retirada zero, taxa do bairro escolhido ou taxa única.
+  // Bairro fora da área não é chute de cupom: avisa já na prévia, sem contar tentativa.
+  const taxaInfo = taxaDoPedido(rest, {
+    tipoPedido, bairroId: String(corpo.bairroId || "").slice(0, 64),
+    bairroNome: String(corpo.bairro || "").slice(0, 60)
+  });
+  if (!taxaInfo.ok) throw new ErroPedido(409, taxaInfo.motivo, { codigo: taxaInfo.codigo });
+  const taxa = taxaInfo.taxaCentavos;
   const av = avaliarCupom(cupomSnap.exists ? cupomSnap.data() : null, { subtotalCentavos: subtotal, taxaCentavos: taxa, agora: Date.now(), tipoPedido });
   if (!av.ok) {
     await registrarFalha(); // cupom inexistente, vencido, esgotado ou abaixo do mínimo: conta como tentativa

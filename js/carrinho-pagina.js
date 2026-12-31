@@ -2,7 +2,7 @@
 // O navegador envia só IDs e quantidades; o servidor (/api/criar-pedido) calcula preço e total.
 import { db } from "./firebase-config.js";
 import { $, criar, chamarApi, formatarMoeda, formatarTelefone, soDigitos, paraCentavos, telefoneValido, botaoDe, executar, mensagemErroFirebase } from "./utils.js";
-import { statusRestaurante } from "./cliente.js";
+import { statusRestaurante, textoTempo } from "./cliente.js";
 import { descontoDePontos } from "./indicacao-calculo.js";
 import { lerIndicacao } from "./indicacao-link.js";
 import { aoMudarLogin, entrarComGoogle, sairDaConta, tokenDoCliente } from "./cliente-auth.js";
@@ -53,7 +53,8 @@ restaurarPedidoPendente();
 // Cupom aplicado: { codigo, subtotalCentavos (do carrinho quando foi conferido), descontoCentavos, taxaCentavos }.
 // O desconto vem do SERVIDOR (/api/validar-cupom) e é conferido de novo ao enviar o pedido.
 let cupom = null;
-let tipoPedido = "entrega";  // "entrega" ou "retirada" (só aparece se o restaurante aceita retirada)
+let tipoPedido = "entrega";
+let bairroEntregaId = "";    // bairro escolhido para a taxa ("" = ainda não escolheu; "outro" = fora da lista)  // "entrega" ou "retirada" (só aparece se o restaurante aceita retirada)
 let versaoCupom = 0;         // descarta respostas antigas da conferência de cupom
 let versaoEmConferencia = 0; // igual a versaoCupom enquanto a resposta do servidor não chegou
 let usuario = null;          // conta Google do cliente (sem login não dá para enviar o pedido)
@@ -73,6 +74,27 @@ function mostrarVazio() {
 // Retirada disponível de verdade: chave ligada E endereço do restaurante cadastrado (igual ao servidor)
 function aceitaRetirada() {
   return !!restaurante && restaurante.aceitaRetirada === true && String(restaurante.endereco || "").trim().length > 0;
+}
+
+// Bairros com taxa própria (lista do painel). Vazia = taxa única de sempre.
+function taxasBairro() {
+  const lista = restaurante && Array.isArray(restaurante.taxasBairro) ? restaurante.taxasBairro : [];
+  return lista.filter((b) => b && b.id && b.bairro && Number.isInteger(b.taxaCentavos));
+}
+function bairroEscolhido() {
+  return taxasBairro().find((b) => b.id === bairroEntregaId) || null;
+}
+// Taxa de entrega mostrada: a do bairro escolhido; sem escolha (ou "outro") ainda não dá para
+// fechar o total — usa 0 na tela e o envio é bloqueado com a explicação (servidor confere de novo).
+function taxaEntregaAtual() {
+  const lista = taxasBairro();
+  if (!lista.length) return Number(restaurante.taxaEntregaCentavos || 0);
+  const bairro = bairroEscolhido();
+  return bairro ? bairro.taxaCentavos : 0;
+}
+function pedidoMinimo() {
+  const v = restaurante && restaurante.pedidoMinimoCentavos;
+  return Number.isInteger(v) && v > 0 ? v : 0;
 }
 
 // Itens no formato que vai para o servidor: só IDs (produto + opções). A ordem não importa.
@@ -125,6 +147,36 @@ function desenhar() {
   const avisoEndereco = $("#enderecoRetirada");
   avisoEndereco.textContent = retirada ? `🏪 Buscar em: ${String(restaurante.endereco).trim()}` : "";
   avisoEndereco.classList.toggle("oculto", !retirada);
+  // Bairro de entrega (só quando há taxa por bairro e é entrega): select com a taxa de cada um
+  const listaBairros = taxasBairro();
+  const mostrarBairro = !retirada && listaBairros.length > 0;
+  $("#campoBairroEntrega").classList.toggle("oculto", !mostrarBairro);
+  if (mostrarBairro) {
+    const select = $("#bairroEntrega");
+    const assinaturaLista = listaBairros.map((b) => b.id).join(",");
+    if (select.dataset.lista !== assinaturaLista) {
+      select.dataset.lista = assinaturaLista;
+      select.replaceChildren(
+        criar("option", { value: "", texto: "Escolha o seu bairro" }),
+        ...listaBairros.map((b) => criar("option", {
+          value: b.id, texto: `${b.bairro} — ${b.taxaCentavos > 0 ? formatarMoeda(b.taxaCentavos) : "grátis"}`
+        })),
+        criar("option", { value: "outro", texto: "Outro bairro" }));
+      // Bairro lembrado do último pedido, se ainda estiver na lista
+      const lembrado = lerCliente().bairroEntregaId;
+      if (!bairroEntregaId && listaBairros.some((b) => b.id === lembrado)) bairroEntregaId = lembrado;
+    }
+    select.value = bairroEntregaId;
+  }
+  const outroBairro = mostrarBairro && bairroEntregaId === "outro";
+  $("#campoBairroOutro").classList.toggle("oculto", !outroBairro);
+  const avisoBairro = $("#avisoBairro");
+  const foraDaArea = mostrarBairro && !bairroEscolhido();
+  avisoBairro.textContent = !foraDaArea ? ""
+    : outroBairro
+      ? `Este restaurante ainda não entrega em outros bairros.${aceitaRetirada() ? " Você pode pedir para retirar no balcão." : ""}`
+      : "Escolha o bairro para ver a taxa de entrega.";
+  avisoBairro.classList.toggle("oculto", !foraDaArea);
   $("#campoEndereco").classList.toggle("oculto", retirada);
   $("#campoReferencia").classList.toggle("oculto", retirada);
   $("#endereco").disabled = retirada;   // desabilitado não trava o envio nem perde o texto digitado
@@ -135,11 +187,12 @@ function desenhar() {
     : "O valor final é confirmado pelo restaurante e pago na entrega.";
 
   const subtotal = subtotalCentavos(carrinho);
-  const taxaBase = retirada ? 0 : Number(restaurante.taxaEntregaCentavos || 0);
+  const taxaBase = retirada ? 0 : taxaEntregaAtual();
   // O desconto depende do subtotal, do tipo E das linhas: trocou entrega <-> retirada ou
   // mexeu numa opção, confere o cupom de novo
   // (senão a taxa antiga fica na tela e o cupom de frete grátis continuaria "aplicado" na retirada)
   if (cupom && (cupom.subtotalCentavos !== subtotal || cupom.tipoPedido !== tipoPedido
+    || cupom.bairroEntregaId !== bairroEntregaId
     || cupom.impressaoItens !== impressaoItens(carrinho))) {
     const codigo = cupom.codigo;
     cupom = null;
@@ -168,6 +221,15 @@ function desenhar() {
     : taxa > 0 ? formatarMoeda(taxa) : (cupom && taxaBase > 0 ? `Grátis (${cupom.codigo})` : "Grátis");
   $("#total").textContent = formatarMoeda(totalAtual);
   $("#aplicarCupom").textContent = cupom ? "Remover" : "Aplicar";
+  // Previsão e pedido mínimo (o servidor confere os dois de novo ao enviar)
+  const tempo = textoTempo(restaurante, retirada ? "retirada" : "entrega");
+  $("#avisoTempo").textContent = tempo ? `${tempo} (${retirada ? "para ficar pronto" : "preparo + entrega"})` : "";
+  $("#avisoTempo").classList.toggle("oculto", !tempo);
+  const minimo = pedidoMinimo();
+  const abaixoMinimo = minimo > 0 && subtotal < minimo;
+  $("#avisoMinimo").textContent = abaixoMinimo
+    ? `Pedido mínimo de ${formatarMoeda(minimo)} em produtos. Faltam ${formatarMoeda(minimo - subtotal)}.` : "";
+  $("#avisoMinimo").classList.toggle("oculto", !abaixoMinimo);
 
   const status = statusRestaurante(restaurante);
   const avisoStatus = $("#avisoStatus");
@@ -260,6 +322,7 @@ async function conferirCupom(codigoDigitado) {
   if (!restaurante || !carrinho.itens.length) return;
   const subtotalNoEnvio = subtotalCentavos(carrinho);
   const tipoNoEnvio = tipoPedido;
+  const bairroNoEnvio = bairroEntregaId;
   const minhaVersao = ++versaoCupom;
   versaoEmConferencia = minhaVersao;
   mensagemCupom("Conferindo o cupom...");
@@ -272,6 +335,8 @@ async function conferirCupom(codigoDigitado) {
         restauranteId: carrinho.restauranteId,
         codigo: codigoDigitado,
         tipo: tipoNoEnvio,
+        bairroId: tipoNoEnvio === "retirada" ? undefined : bairroNoEnvio || undefined,
+        bairro: tipoNoEnvio !== "retirada" && bairroNoEnvio === "outro" ? $("#bairroOutro").value.trim() : undefined,
         itens: itensParaServidor(carrinho)
       })
     });
@@ -292,11 +357,11 @@ async function conferirCupom(codigoDigitado) {
     cupom = null;
     desenhar();
     mensagemCupom(`${tinha ? "Cupom removido: " : ""}${dados.erro || "Não foi possível conferir o cupom."}`, "erro");
-    if (["produto_indisponivel", "retirada_indisponivel", "opcoes_invalidas"].includes(dados.codigo)) atualizarDoServidor();
+    if (["produto_indisponivel", "retirada_indisponivel", "opcoes_invalidas", "bairro_fora_da_area"].includes(dados.codigo)) atualizarDoServidor();
     return;
   }
   cupom = {
-    codigo: dados.codigo, subtotalCentavos: subtotalNoEnvio, tipoPedido: tipoNoEnvio,
+    codigo: dados.codigo, subtotalCentavos: subtotalNoEnvio, tipoPedido: tipoNoEnvio, bairroEntregaId: bairroNoEnvio,
     impressaoItens: impressaoItens(carrinho),
     descontoCentavos: Number(dados.descontoCentavos) || 0, taxaCentavos: Number(dados.taxaCentavos) || 0
   };
@@ -343,6 +408,11 @@ document.querySelectorAll('input[name="tipoPedido"]').forEach((radio) => {
     tipoPedido = e.target.value === "retirada" ? "retirada" : "entrega";
     desenhar();
   });
+});
+// Trocar o bairro muda a taxa: redesenha e o desenhar() reconfere o cupom
+$("#bairroEntrega").addEventListener("change", (e) => {
+  bairroEntregaId = e.target.value;
+  desenhar();
 });
 $("#usarPontos").addEventListener("change", (e) => {
   usarPontos = e.target.checked;
@@ -433,6 +503,16 @@ async function enviar() {
   if (nome.length < 2) return erroNoFormulario("Informe seu nome.");
   if (!telefoneValido(telefone)) return erroNoFormulario("Telefone inválido. Informe o DDD e o número.");
   if (!retirada && endereco.length < 5) return erroNoFormulario("Informe o endereço de entrega.");
+  const listaBairros = taxasBairro();
+  if (!retirada && listaBairros.length && !bairroEscolhido()) {
+    return erroNoFormulario(bairroEntregaId === "outro"
+      ? `Este restaurante ainda não entrega no seu bairro.${aceitaRetirada() ? " Você pode pedir para retirar no balcão." : " Fale com o restaurante para combinar."}`
+      : "Escolha o bairro de entrega para ver a taxa.");
+  }
+  const minimo = pedidoMinimo();
+  if (minimo > 0 && subtotalCentavos(carrinho) < minimo) {
+    return erroNoFormulario(`O pedido mínimo é ${formatarMoeda(minimo)} em produtos. Adicione mais itens para continuar.`);
+  }
 
   let trocoParaCentavos = null;
   if (forma === "dinheiro" && $("#trocoPara").value.trim()) {
@@ -452,7 +532,7 @@ async function enviar() {
   // por isso, dado diferente = código novo.
   const impressao = JSON.stringify([
     carrinho.restauranteId, carrinho.itens.map((i) => [chaveLinha(i), i.quantidade]),
-    nome, telefone, tipoPedido, retirada ? "" : endereco, retirada ? "" : referencia, observacao, forma, trocoParaCentavos,
+    nome, telefone, tipoPedido, retirada ? "" : endereco, retirada ? "" : referencia, retirada ? "" : bairroEntregaId, observacao, forma, trocoParaCentavos,
     cupom ? cupom.codigo : "", totalAtual, analise, usarPontos, lerIndicacao()
   ]);
   if (!pedidoIdPendente || impressao !== impressaoPendente) {
@@ -479,7 +559,8 @@ async function enviar() {
         itens: itensParaServidor(carrinho),
         tipo: tipoPedido,
         cliente: { nome, telefone },
-        entrega: retirada ? { endereco: "", referencia: "" } : { endereco, referencia },
+        entrega: retirada ? { endereco: "", referencia: "" }
+          : { endereco, referencia, bairroId: bairroEntregaId || undefined, bairro: bairroEscolhido() ? bairroEscolhido().bairro : undefined },
         observacao,
         pagamento: { forma, trocoParaCentavos },
         analise,
@@ -526,6 +607,10 @@ async function enviar() {
       desenhar();
       return mostrarAviso(`${dados.erro || "Os pontos não estão disponíveis."} Confira o novo total.`, "erro");
     }
+    if (dados.codigo === "bairro_fora_da_area" || dados.codigo === "pedido_minimo") {
+      await atualizarDoServidor(); // lista de bairros/mínimo podem ter mudado: redesenha com o aviso certo
+      return mostrarAviso(dados.erro, "erro");
+    }
     if (dados.codigo === "retirada_indisponivel") {
       await atualizarDoServidor(); // volta para entrega e avisa (o endereço digitado continua no formulário)
       return mostrarAviso(dados.erro || "A retirada no balcão não está mais disponível. Confira o total com entrega.", "erro");
@@ -544,6 +629,7 @@ async function enviar() {
   salvarCliente({
     nome, telefone,
     endereco: retirada ? salvoAntes.endereco : endereco,
+    bairroEntregaId: retirada ? salvoAntes.bairroEntregaId : bairroEntregaId,
     referencia: retirada ? salvoAntes.referencia : referencia,
     consentimentoAnalise: consentimento,
     bairro: consentimento ? $("#bairro").value.trim() : "", faixaEtaria: consentimento ? $("#faixaEtaria").value : "",

@@ -202,13 +202,14 @@ export function lerCliente() {
       return {
         nome: String(bruto.nome || ""), telefone: String(bruto.telefone || ""),
         endereco: String(bruto.endereco || ""), referencia: String(bruto.referencia || ""),
+        bairroEntregaId: String(bruto.bairroEntregaId || ""), // bairro da taxa de entrega (operacional)
         // Campos opcionais de análise (só mudam se o cliente marcar o consentimento no carrinho)
         bairro: String(bruto.bairro || ""), faixaEtaria: String(bruto.faixaEtaria || ""),
         comoConheceu: String(bruto.comoConheceu || ""), consentimentoAnalise: bruto.consentimentoAnalise === true
       };
     }
   } catch (erro) { /* ignora */ }
-  return { nome: "", telefone: "", endereco: "", referencia: "", bairro: "", faixaEtaria: "", comoConheceu: "", consentimentoAnalise: false };
+  return { nome: "", telefone: "", endereco: "", referencia: "", bairroEntregaId: "", bairro: "", faixaEtaria: "", comoConheceu: "", consentimentoAnalise: false };
 }
 
 export function salvarCliente(dados) {

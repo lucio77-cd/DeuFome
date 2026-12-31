@@ -385,3 +385,28 @@ test("adicionais: custo da opção só na receita privada (custosOpcoes); tipo e
   await assertFails(getDoc(recRef(anonimo()))); // custo continua privado
   await assertFails(setDoc(recRef(como(DONO_B)), recDados({ custosOpcoes: { o_bacon: 1 } })));
 });
+
+// ---------- Tempo estimado, taxa por bairro e pedido mínimo ----------
+test("entrega: o dono grava tempo, mínimo e bairros; tipos/limites errados são negados", async () => {
+  const ref = (db) => doc(db, "restaurantes", REST_A);
+  const ok = {
+    nome: "Lanchonete", taxaEntregaCentavos: 500, horarioAbertura: "10:00", horarioFechamento: "22:00",
+    aberto: true, tempoPreparoMin: 30, tempoEntregaMin: 20, pedidoMinimoCentavos: 2500,
+    taxasBairro: [{ id: "b_centro", bairro: "Centro", taxaCentavos: 300 }],
+    atualizadoEm: serverTimestamp()
+  };
+  await assertSucceeds(updateDoc(ref(como(DONO_A)), ok));
+  await assertFails(updateDoc(ref(como(DONO_B)), ok));
+  await assertFails(updateDoc(ref(anonimo()), ok));
+  await assertFails(updateDoc(ref(como(DONO_A)), { ...ok, tempoPreparoMin: 241 }));
+  await assertFails(updateDoc(ref(como(DONO_A)), { ...ok, tempoEntregaMin: "20" }));
+  await assertFails(updateDoc(ref(como(DONO_A)), { ...ok, pedidoMinimoCentavos: -1 }));
+  await assertFails(updateDoc(ref(como(DONO_A)), { ...ok, taxasBairro: "Centro" })); // não é lista
+  await assertFails(updateDoc(ref(como(DONO_A)), {
+    ...ok, taxasBairro: Array(51).fill({ id: "b_x", bairro: "X", taxaCentavos: 100 })
+  })); // mais de 50 bairros
+  // Desligar tudo (zeros e lista vazia) também pode
+  await assertSucceeds(updateDoc(ref(como(DONO_A)), {
+    ...ok, tempoPreparoMin: 0, tempoEntregaMin: 0, pedidoMinimoCentavos: 0, taxasBairro: []
+  }));
+});

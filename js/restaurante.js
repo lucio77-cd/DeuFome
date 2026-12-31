@@ -2,7 +2,7 @@
 // Endereço: /restaurante?r=ID
 import { db } from "./firebase-config.js";
 import { $, criar, formatarMoeda, mensagemErroFirebase, toast } from "./utils.js";
-import { statusRestaurante, textoTaxa, textoHorario } from "./cliente.js";
+import { statusRestaurante, textoTaxa, textoHorario, textoTempo } from "./cliente.js";
 import { avisarSeNavegadorEmbutido } from "./aviso-navegador.js";
 import { lerFavoritos, alternarFavorito } from "./favoritos.js";
 import { lerCarrinho, adicionar, carrinhoDeOutroRestaurante, totalDeItens, subtotalCentavos, gruposValidos, chaveLinha, MAX_POR_ITEM, MAX_UNIDADES } from "./carrinho.js";
@@ -65,7 +65,7 @@ function desenhar(id, restaurante, categorias, produtos) {
   const cabecalho = criar("section", { class: "card cardapio-cabecalho" },
     criar("h1", { texto: restaurante.nome }),
     criar("span", { class: `selo ${status.classe}`, texto: status.texto }),
-    criar("p", { class: "texto-suave", style: "margin-top:10px", texto: `${textoTaxa(restaurante)} · ${textoHorario(restaurante)}` })
+    criar("p", { class: "texto-suave", style: "margin-top:10px", texto: [textoTaxa(restaurante), textoTempo(restaurante), textoHorario(restaurante)].filter(Boolean).join(" · ") })
   );
   if (status.aberto) {
     cabecalho.append(criar("p", { class: "texto-suave", texto: "Toque em Adicionar para montar seu pedido." }));
