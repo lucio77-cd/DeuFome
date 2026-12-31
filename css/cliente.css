@@ -146,3 +146,24 @@ body.com-menu .barra-carrinho { bottom: 76px; }
 @media (prefers-reduced-motion: reduce) {
   .entrada-nome i { animation: none; opacity: 1; transform: none; filter: none; }
 }
+
+/* Entrada v3: tinta na água virando comida — prato, molho em redemoinho, gotas e vapor */
+.entrada-prato { position: absolute; inset: 2%; border-radius: 50%; background: radial-gradient(circle, #fffdf8 58%, #fff3dc 72%, #f3ddba 78%, #fffdf8 82%, #e8cf9f 100%); box-shadow: 0 18px 44px rgba(120,45,0,.35), inset 0 0 0 2px rgba(191,74,5,.12); animation: prato-chega 1.9s cubic-bezier(.25,.8,.3,1) forwards; }
+.entrada-molho { position: absolute; inset: 16%; border-radius: 50%; background: conic-gradient(from 0deg, rgba(245,106,18,0), rgba(245,106,18,.75), rgba(233,185,73,.65), rgba(245,106,18,0), rgba(217,86,10,.7), rgba(245,106,18,0)); filter: blur(14px); animation: molho-gira 1.9s cubic-bezier(.3,.7,.3,1) forwards; }
+.entrada-gota { position: absolute; left: 50%; top: 6%; width: 15px; height: 21px; margin-left: -7px; border-radius: 50% 50% 60% 60% / 70% 70% 45% 45%; background: linear-gradient(#ff9a4d, #e85d08); opacity: 0; animation: gota-cai .85s ease-in forwards; }
+.entrada-gota.gota-1 { margin-left: -52px; animation-delay: .05s; }
+.entrada-gota.gota-2 { margin-left: -7px; animation-delay: .28s; }
+.entrada-gota.gota-3 { margin-left: 38px; animation-delay: .5s; }
+.entrada-vapor { position: absolute; bottom: 66%; width: 10px; height: 44px; border-radius: 50%; background: linear-gradient(to top, rgba(255,255,255,0), rgba(255,255,255,.85), rgba(255,255,255,0)); filter: blur(4px); opacity: 0; animation: vapor-sobe 1.5s ease-out 1.15s forwards; }
+.entrada-vapor.vapor-1 { left: 40%; }
+.entrada-vapor.vapor-2 { left: 49%; animation-delay: 1.3s; }
+.entrada-vapor.vapor-3 { left: 58%; animation-delay: 1.45s; }
+.entrada-nome { color: var(--cor-primaria-acao); text-shadow: 0 2px 0 rgba(255,243,220,.9); }
+@keyframes prato-chega { 0% { transform: scale(.55) rotate(-14deg); opacity: 0; } 45% { opacity: 1; } 78% { transform: scale(1.04) rotate(2deg); } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+@keyframes molho-gira { 0% { transform: rotate(-260deg) scale(.45); opacity: 0; } 35% { opacity: 1; } 100% { transform: rotate(160deg) scale(1.05); opacity: .55; } }
+@keyframes gota-cai { 0% { transform: translateY(-70px) scale(.7,1.25); opacity: 0; } 25% { opacity: 1; } 78% { transform: translateY(118px) scale(.85,1.15); opacity: 1; } 100% { transform: translateY(132px) scale(1.7,.35); opacity: 0; } }
+@keyframes vapor-sobe { 0% { transform: translateY(12px) translateX(0) scaleY(.6); opacity: 0; } 35% { opacity: .9; } 100% { transform: translateY(-34px) translateX(7px) scaleY(1.15); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .entrada-prato, .entrada-molho { animation: none; opacity: 1; transform: none; }
+  .entrada-gota, .entrada-vapor { display: none; }
+}
