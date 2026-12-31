@@ -57,6 +57,7 @@ let tipoPedido = "entrega";
 let bairroEntregaId = "";    // bairro escolhido para a taxa ("" = ainda não escolheu; "outro" = fora da lista)  // "entrega" ou "retirada" (só aparece se o restaurante aceita retirada)
 let versaoCupom = 0;         // descarta respostas antigas da conferência de cupom
 let versaoEmConferencia = 0; // igual a versaoCupom enquanto a resposta do servidor não chegou
+let cupomAguardandoBairro = ""; // código digitado antes de escolher o bairro: conferido assim que escolher
 let usuario = null;          // conta Google do cliente (sem login não dá para enviar o pedido)
 // Pontos de indicação do cliente neste restaurante: { saldo, percentualMaximo } (só se o programa está ligado e há saldo)
 let infoPontos = null;
@@ -91,6 +92,11 @@ function taxaEntregaAtual() {
   if (!lista.length) return Number(restaurante.taxaEntregaCentavos || 0);
   const bairro = bairroEscolhido();
   return bairro ? bairro.taxaCentavos : 0;
+}
+// Entrega com taxa por bairro e sem bairro válido escolhido: a taxa (e o total) ainda não existem
+function faltaBairro() {
+  const retirada = tipoPedido === "retirada" && aceitaRetirada();
+  return !retirada && taxasBairro().length > 0 && !bairroEscolhido();
 }
 function pedidoMinimo() {
   const v = restaurante && restaurante.pedidoMinimoCentavos;
@@ -151,6 +157,8 @@ function desenhar() {
   const listaBairros = taxasBairro();
   const mostrarBairro = !retirada && listaBairros.length > 0;
   $("#campoBairroEntrega").classList.toggle("oculto", !mostrarBairro);
+  // A lista mudou e o bairro escolhido saiu dela: volta a pedir a escolha
+  if (bairroEntregaId && bairroEntregaId !== "outro" && listaBairros.length && !bairroEscolhido()) bairroEntregaId = "";
   if (mostrarBairro) {
     const select = $("#bairroEntrega");
     const assinaturaLista = listaBairros.map((b) => b.id).join(",");
@@ -217,11 +225,13 @@ function desenhar() {
     $("#valorDesconto").textContent = `− ${formatarMoeda(desconto)}`;
   }
   $("#rotuloTaxa").textContent = retirada ? "Retirada" : "Entrega";
+  const semBairro = faltaBairro();
   $("#taxa").textContent = retirada ? "Grátis"
+    : semBairro ? (bairroEntregaId === "outro" ? "Fora da área" : "Escolha o bairro")
     : taxa > 0 ? formatarMoeda(taxa) : (cupom && taxaBase > 0 ? `Grátis (${cupom.codigo})` : "Grátis");
-  $("#total").textContent = formatarMoeda(totalAtual);
+  $("#total").textContent = semBairro ? `${formatarMoeda(totalAtual)} + entrega` : formatarMoeda(totalAtual);
   // Total no próprio botão: a pessoa confirma sabendo quanto vai pagar (sem surpresa)
-  $("#enviar").textContent = `Enviar pedido · ${formatarMoeda(totalAtual)}`;
+  $("#enviar").textContent = semBairro ? "Enviar pedido" : `Enviar pedido · ${formatarMoeda(totalAtual)}`;
   $("#aplicarCupom").textContent = cupom ? "Remover" : "Aplicar";
   // Previsão e pedido mínimo (o servidor confere os dois de novo ao enviar)
   const tempo = textoTempo(restaurante, retirada ? "retirada" : "entrega");
@@ -232,6 +242,13 @@ function desenhar() {
   $("#avisoMinimo").textContent = abaixoMinimo
     ? `Pedido mínimo de ${formatarMoeda(minimo)} em produtos. Faltam ${formatarMoeda(minimo - subtotal)}.` : "";
   $("#avisoMinimo").classList.toggle("oculto", !abaixoMinimo);
+
+  // Cupom que esperava o bairro (ou a troca para retirada): agora dá para conferir
+  if (cupomAguardandoBairro && !semBairro) {
+    const codigo = cupomAguardandoBairro;
+    cupomAguardandoBairro = "";
+    conferirCupom(codigo);
+  }
 
   const status = statusRestaurante(restaurante);
   const avisoStatus = $("#avisoStatus");
@@ -322,6 +339,14 @@ function mensagemCupom(texto, tipo = "") {
 async function conferirCupom(codigoDigitado) {
   const carrinho = lerCarrinho();
   if (!restaurante || !carrinho.itens.length) return;
+  // Sem o bairro o servidor responderia "não entrega no seu bairro", o que é falso: só falta escolher
+  if (faltaBairro()) {
+    versaoCupom++; // descarta resposta antiga que ainda esteja a caminho
+    cupomAguardandoBairro = codigoDigitado;
+    mensagemCupom("Escolha o bairro de entrega para aplicar o cupom.");
+    return;
+  }
+  cupomAguardandoBairro = "";
   const subtotalNoEnvio = subtotalCentavos(carrinho);
   const tipoNoEnvio = tipoPedido;
   const bairroNoEnvio = bairroEntregaId;
