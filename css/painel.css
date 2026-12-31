@@ -11,21 +11,22 @@
 .item-lista { padding: 12px 0; border-bottom: 1px solid var(--cor-borda); }
 .item-lista:last-child { border-bottom: 0; }
 .item-lista small { display: block; color: var(--cor-texto-suave); overflow-wrap: anywhere; margin-top: 3px; }
-.btn-pequeno { min-height: 34px; padding: 5px 10px; font-size: .86rem; white-space: nowrap; }
+.btn-pequeno { min-height: 44px; padding: 5px 12px; font-size: .86rem; white-space: nowrap; }
 .form-linha { display: flex; align-items: flex-end; gap: 10px; }
 .form-linha .campo { flex: 1; }
 .grade-dois { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .check-linha { display: flex; align-items: center; gap: 9px; margin: 8px 0 16px; }
-.check-linha input { width: 20px; min-height: 20px; margin: 0; accent-color: var(--cor-primaria); }
+.check-linha { min-height: 44px; }
+.check-linha input { width: 22px; min-height: 22px; margin: 0; accent-color: var(--cor-primaria-acao); }
 .acoes-item { display: flex; gap: 6px; }
 .mensagem { min-height: 1.2em; margin: 10px 0 0; font-size: .92rem; }
 .mensagem.erro { color: var(--cor-erro); }
-.mensagem.sucesso { color: var(--cor-sucesso); }
+.mensagem.sucesso { color: var(--cor-sucesso-texto); }
 .mensagem.aviso { color: #5C3A06; background: #F8E3A9; padding: 12px; border-radius: var(--raio); }
-.link-voltar { display: inline-block; margin: 8px 0 20px; }
+.link-voltar { display: inline-flex; align-items: center; min-height: 44px; margin: 4px 0 14px; font-weight: 600; }
 @media (max-width: 560px) {
   .painel-cabecalho { align-items: flex-start; }
-  .painel-cabecalho .btn { min-height: 38px; padding: 7px 11px; }
+  .painel-cabecalho .btn { min-height: 44px; padding: 7px 11px; }
   .form-linha { align-items: stretch; flex-direction: column; }
   .form-linha .btn { width: 100%; }
   .grade-dois { grid-template-columns: 1fr; gap: 0; }
@@ -39,7 +40,7 @@
 .resumo-custo { margin: 14px 0 4px; padding-top: 6px; border-top: 1px solid var(--cor-borda); }
 .margem-valor { text-align: right; }
 .margem-valor small { display: block; margin-top: 0; }
-.margem-boa { color: var(--cor-sucesso); }
+.margem-boa { color: var(--cor-sucesso-texto); }
 .margem-media { color: #7A5206; }
 .margem-ruim { color: var(--cor-erro); }
 .resumo-custo .resumo-linha { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }

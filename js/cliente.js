@@ -31,12 +31,12 @@ export function dentroDoHorario(abertura, fechamento, agora = new Date()) {
 // Situação do restaurante para o cliente: precisa estar com "aberto" ligado E dentro do horário
 export function statusRestaurante(r, agora = new Date()) {
   if (r.aberto !== true) {
-    return { aberto: false, texto: "Fechado", classe: "selo-erro", detalhe: "Não está aceitando pedidos agora." };
+    return { aberto: false, texto: "○ Fechado", classe: "selo-erro", detalhe: "Não está aceitando pedidos agora." };
   }
   if (!dentroDoHorario(r.horarioAbertura, r.horarioFechamento, agora)) {
-    return { aberto: false, texto: "Fechado", classe: "selo-erro", detalhe: `Abre às ${r.horarioAbertura}.` };
+    return { aberto: false, texto: "○ Fechado", classe: "selo-erro", detalhe: `Abre às ${r.horarioAbertura}.` };
   }
-  return { aberto: true, texto: "Aberto agora", classe: "selo-ok", detalhe: `Fecha às ${r.horarioFechamento}.` };
+  return { aberto: true, texto: "● Aberto agora", classe: "selo-ok", detalhe: `Fecha às ${r.horarioFechamento}.` };
 }
 
 export function textoTaxa(r) {

@@ -1,7 +1,7 @@
 /* Deu Fome — telas do cliente (Etapa 2): praça e cardápio */
 .cliente-container { max-width: 720px; padding-top: 18px; padding-bottom: 40px; }
 .topo-link { color: #fff; text-decoration: none; }
-.link-voltar { display: inline-block; margin: 8px 0 20px; }
+.link-voltar { display: inline-flex; align-items: center; min-height: 44px; margin: 4px 0 14px; font-weight: 600; }
 
 .hero { text-align: center; padding: 8px 0 18px; }
 .hero h1 { font-size: 2.3rem; margin-bottom: 10px; }
@@ -23,7 +23,7 @@
 .cardapio-cabecalho h1 { margin-bottom: 8px; overflow-wrap: anywhere; }
 .cardapio-cabecalho p { margin-bottom: 6px; }
 .chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 12px; margin-bottom: 8px; position: sticky; top: 0; background: var(--cor-fundo); z-index: 5; }
-.chip { flex: 0 0 auto; padding: 7px 14px; border: 1px solid var(--cor-borda); border-radius: var(--raio); background: var(--cor-superficie); color: var(--cor-texto); text-decoration: none; font-size: .9rem; font-weight: 600; }
+.chip { flex: 0 0 auto; display: inline-flex; align-items: center; min-height: 44px; padding: 7px 14px; border: 1px solid var(--cor-borda); border-radius: var(--raio); background: var(--cor-superficie); color: var(--cor-texto); text-decoration: none; font-size: .9rem; font-weight: 600; }
 .chip:hover { border-color: var(--cor-primaria); color: var(--cor-primaria-texto); background: #FFF8EA; }
 .categoria { scroll-margin-top: 64px; }
 .categoria h2 { font-size: 1.15rem; }
@@ -32,7 +32,7 @@
 .produto-info { min-width: 0; }
 .produto-info strong { overflow-wrap: anywhere; }
 .produto-info p { margin: 4px 0 0; font-size: .9rem; }
-.produto-preco { flex: 0 0 auto; text-align: right; font-weight: 700; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.produto-preco { flex: 0 0 auto; text-align: right; font-weight: 700; font-size: 1.05rem; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .produto.indisponivel { opacity: .55; }
 
 /* Mensagens */
@@ -69,15 +69,15 @@ body.com-menu { padding-bottom: 76px; }
 .menu-cliente { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; background: var(--cor-superficie); border-top: 1px solid var(--cor-borda); padding-bottom: env(safe-area-inset-bottom); }
 .menu-cliente a { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 4px 8px; color: var(--cor-texto-suave); text-decoration: none; font-size: .75rem; font-weight: 500; }
 .menu-cliente a.ativa { color: var(--cor-primaria-texto); font-weight: 700; }
-.menu-selo { position: absolute; top: 4px; left: calc(50% + 4px); min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--cor-primaria); color: #fff; font-size: .7rem; line-height: 18px; text-align: center; }
+.menu-selo { position: absolute; top: 4px; left: calc(50% + 4px); min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--cor-primaria-acao); color: #fff; font-size: .7rem; line-height: 18px; text-align: center; }
 body.com-menu .barra-carrinho { bottom: 76px; }
 .rodape-privacidade { text-align: center; font-size: .85rem; padding: 8px 16px 12px; }
 
 /* ---------- Favoritos (coração) e Indicação ---------- */
 .produto-titulo { display: flex; align-items: center; gap: 8px; }
-.coracao { flex: 0 0 auto; border: 0; background: transparent; font-size: 1.35rem; line-height: 1; padding: 4px 6px; cursor: pointer; color: var(--cor-texto-suave); }
+.coracao { flex: 0 0 auto; border: 0; background: transparent; font-size: 1.35rem; line-height: 1; min-width: 44px; min-height: 44px; padding: 4px 6px; cursor: pointer; color: var(--cor-texto-suave); }
 .coracao.ativo { color: #D93025; }
-.coracao:focus-visible { outline: 2px solid var(--cor-primaria); border-radius: 6px; }
+.coracao:focus-visible { outline: 3px solid var(--cor-cafe); border-radius: 6px; }
 .indicacao-codigo { display: flex; gap: 8px; align-items: stretch; margin: 10px 0; }
 .indicacao-codigo input { flex: 1; min-width: 0; font-family: monospace; font-size: 1rem; text-align: center; letter-spacing: .08em; }
 .indicacao-numeros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; margin: 12px 0; }
@@ -96,8 +96,16 @@ body.com-menu .barra-carrinho { bottom: 76px; }
 .dialogo-cabecalho p { margin: 4px 0 0; font-size: .9rem; }
 .grupo-opcoes { border: 0; border-top: 1px solid var(--cor-borda); margin: 0; padding: 12px 0 4px; }
 .grupo-opcoes legend { padding: 0; float: left; width: 100%; margin-bottom: 6px; }
-.opcao-linha { display: flex; align-items: center; gap: 10px; padding: 9px 2px; cursor: pointer; clear: both; }
+.opcao-linha { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 9px 2px; cursor: pointer; clear: both; }
 .opcao-linha input { width: auto; flex: none; margin: 0; }
 .opcao-nome { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .opcao-preco { flex: none; font-weight: 600; font-size: .92rem; }
 .dialogo-conteudo .btn-bloco { margin-top: 14px; }
+
+/* Estado vazio da home: acolhedor e honesto, sem prometer data */
+.estado-vazio { text-align: center; padding: 26px 18px; }
+.estado-vazio .vazio-titulo { font-weight: 700; font-size: 1.05rem; margin-bottom: 6px; }
+.estado-vazio p { margin: 0; }
+/* Restaurantes antes do login: o cardápio é a vitrine, o login é só para enviar */
+#lista { margin-bottom: 14px; }
+#atualizar { margin-bottom: 14px; }

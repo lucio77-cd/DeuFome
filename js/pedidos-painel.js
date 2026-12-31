@@ -212,7 +212,7 @@ function cartao(p) {
   return criar("article", { class: "card pedido-cartao" + (p.status === STATUS_PEDIDO.NOVO ? " pedido-novo" : "") },
     criar("div", { class: "pedido-cabecalho" },
       criar("strong", { texto: `Pedido #${p.numero ?? "?"}` }),
-      criar("span", { class: `selo ${SELO[p.status] || ""}`.trim(), texto: (retirada ? ROTULO_RETIRADA : ROTULO_STATUS)[p.status] || p.status })),
+      criar("span", { class: `selo ${SELO[p.status] || ""}`.trim(), texto: p.status === STATUS_PEDIDO.NOVO ? "🔔 NOVO — aceitar" : ((retirada ? ROTULO_RETIRADA : ROTULO_STATUS)[p.status] || p.status) })),
     criar("small", { class: "texto-suave", texto: formatarDataHora(p.criadoEm) }),
     retirada ? criar("p", { class: "pedido-retirada", texto: "🏪 RETIRADA no balcão" }) : "",
     pediuCancelar ? criar("p", { class: "mensagem erro", texto: "⚠️ O cliente pediu o cancelamento deste pedido." }) : "",

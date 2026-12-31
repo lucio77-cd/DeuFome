@@ -18,7 +18,9 @@ function irParaCardapio(id) {
 function desenhar() {
   lista.replaceChildren();
   if (!restaurantes.length) {
-    lista.append(criar("p", { class: "texto-suave centro", texto: "Nenhum restaurante disponível por enquanto. Volte em breve!" }));
+    lista.append(criar("section", { class: "card estado-vazio" },
+      criar("p", { class: "vazio-titulo", texto: "🍔 Ainda não há restaurante por aqui" }),
+      criar("p", { class: "texto-suave", texto: "Estamos preparando os primeiros cardápios de Treze Tílias. Toque em Atualizar para conferir de novo." })));
     return;
   }
   const agora = new Date();

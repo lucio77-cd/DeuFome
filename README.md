@@ -177,3 +177,7 @@ Preço até R$ 10.000,00, taxa de entrega até R$ 1.000,00, horários no formato
 - `vercel.json` — Cabeçalhos de segurança (CSP sem script inline), URLs limpas e região das funções (`gru1`, São Paulo).
 
 > As páginas públicas usam caminhos absolutos (`/js/...`, `/css/...`), que funcionam com `cleanUrls` e sem barra final. O painel `painel/` carrega os scripts com `../js/...`, e os links para `/painel/pedidos` são absolutos pelo mesmo motivo.
+
+## Design (neuromarketing/neurocolor com base)
+
+Base pesquisada em 30/12/2026 (relatório fora do repo): o que tem evidência é foto real e apetitosa, tela entendida em segundos, preço total claro, um botão principal óbvio e confiança — não existe cor mágica nem percentual de venda por cor. Paleta da marca (laranja `#F56A12`, creme, café) mantida; laranja saturado só em superfície grande/logo/alerta, nunca texto pequeno (branco sobre ele = 3,0:1). Botão principal usa `#BF4A05` (branco 5,0:1, WCAG AA), hover `#A83E03` (6,3:1); texto café/creme 14,8:1, suave 5,7:1, verde de texto `#146C3C`. Tokens e contrastes comentados em `css/base.css`. Um CTA dominante por tela (enviar fixo com total no carrinho), restaurantes/cardápio antes do login (login só para enviar), status sempre palavra+ícone (nunca só cor — daltonismo), alvos de toque ≥44px, foco visível e `prefers-reduced-motion` respeitado. **Não fazer:** escassez/cronômetro falso, prova social inventada, foto falsa ou de IA, preço escondido, extra pago pré-marcado sem o cliente perceber.

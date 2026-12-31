@@ -85,7 +85,7 @@ function desenhar(p) {
   if (!cancelado) {
     topo.append(criar("ol", { class: "etapas" },
       ...etapas.map(([, rotulo], i) => criar("li", {
-        class: "etapa" + (i < indice ? " feita" : i === indice ? " atual" : ""), texto: rotulo
+        class: "etapa" + (i < indice ? " feita" : i === indice ? " atual" : ""), texto: (i < indice ? "✓ " : i === indice ? "▶ " : "○ ") + rotulo
       }))));
   }
 

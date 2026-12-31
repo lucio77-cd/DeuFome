@@ -220,6 +220,8 @@ function desenhar() {
   $("#taxa").textContent = retirada ? "Grátis"
     : taxa > 0 ? formatarMoeda(taxa) : (cupom && taxaBase > 0 ? `Grátis (${cupom.codigo})` : "Grátis");
   $("#total").textContent = formatarMoeda(totalAtual);
+  // Total no próprio botão: a pessoa confirma sabendo quanto vai pagar (sem surpresa)
+  $("#enviar").textContent = `Enviar pedido · ${formatarMoeda(totalAtual)}`;
   $("#aplicarCupom").textContent = cupom ? "Remover" : "Aplicar";
   // Previsão e pedido mínimo (o servidor confere os dois de novo ao enviar)
   const tempo = textoTempo(restaurante, retirada ? "retirada" : "entrega");

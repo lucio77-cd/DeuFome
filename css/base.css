@@ -7,9 +7,15 @@
 
 :root {
   /* Paleta da marca */
-  --cor-primaria: #F56A12;          /* laranja */
-  --cor-primaria-escura: #D9560A;   /* laranja no hover/pressionado */
-  --cor-primaria-texto: #BF4A05;    /* laranja para TEXTO sobre creme/branco (contraste legível) */
+  /* Design (neuromarketing/neurocolor com base, 30/12/2026): paleta quente da marca fica;
+     o ganho é contraste e hierarquia. Contrastes medidos (WCAG AA: texto 4,5:1; grande/componente 3:1):
+     café/creme 14,8 · suave/creme 5,7 · branco/ação 5,0 · ação/creme 4,6 · branco/hover 6,3.
+     O laranja saturado #F56A12 (branco sobre ele = 3,0) é só superfície grande/logo/alerta,
+     nunca texto pequeno nem botão com texto. */
+  --cor-primaria: #F56A12;          /* laranja da marca: topo, logo, superfícies grandes */
+  --cor-primaria-acao: #BF4A05;     /* botão principal (texto branco 5,0:1) */
+  --cor-primaria-escura: #A83E03;   /* hover/pressionado do botão (branco 6,3:1) */
+  --cor-primaria-texto: #BF4A05;    /* laranja para TEXTO sobre creme/branco (4,6–4,9:1) */
   --cor-cafe: #35180F;              /* café */
   --cor-creme: #FFF3DC;             /* creme */
   --cor-destaque: #E9B949;          /* mostarda */
@@ -18,7 +24,8 @@
   --cor-texto: #35180F;
   --cor-texto-suave: #7A5A48;
   --cor-borda: #EBD8B5;
-  --cor-sucesso: #1f9d55;
+  --cor-sucesso: #1f9d55;           /* preenchimento grande/ícone; texto usa o tom abaixo */
+  --cor-sucesso-texto: #146C3C;     /* verde de texto/selo (5,5:1 sobre o fundo claro do selo) */
   --cor-erro: #C62828;
   --cor-aviso: #E9B949;
   --raio: 10px;                     /* botões e campos: cantos moderados */
@@ -102,7 +109,7 @@ img { max-width: 100%; display: block; }
   padding: 10px 18px;
   border: 0;
   border-radius: var(--raio);
-  background: var(--cor-primaria);
+  background: var(--cor-primaria-acao);
   color: #fff;
   font: inherit;
   font-weight: 700;
@@ -112,7 +119,7 @@ img { max-width: 100%; display: block; }
 }
 .btn:hover { background: var(--cor-primaria-escura); }
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.btn-secundario { background: transparent; color: var(--cor-primaria-texto); border: 2px solid var(--cor-primaria); }
+.btn-secundario { background: var(--cor-superficie); color: var(--cor-primaria-texto); border: 2px solid var(--cor-primaria-texto); }
 .btn-secundario:hover { background: rgba(245, 106, 18, 0.10); }
 .btn-perigo { background: transparent; color: var(--cor-erro); border: 2px solid var(--cor-erro); }
 .btn-perigo:hover { background: rgba(217, 48, 37, .08); }
@@ -132,8 +139,13 @@ input, select, textarea {
   font: inherit;
 }
 input:focus, select:focus, textarea:focus {
-  outline: 2px solid var(--cor-primaria);
+  outline: 3px solid var(--cor-primaria-acao);
   outline-offset: 1px;
+}
+/* Foco visível para teclado em tudo que é clicável (não depender só de cor) */
+a:focus-visible, button:focus-visible, [tabindex]:focus-visible {
+  outline: 3px solid var(--cor-cafe);
+  outline-offset: 2px;
 }
 .campo { margin-bottom: 12px; }
 
@@ -147,7 +159,7 @@ input:focus, select:focus, textarea:focus {
   background: var(--cor-borda);
   color: var(--cor-texto);
 }
-.selo-ok { background: #d9f2e3; color: var(--cor-sucesso); }
+.selo-ok { background: #d9f2e3; color: var(--cor-sucesso-texto); }
 .selo-erro { background: #fde3e1; color: var(--cor-erro); }
 .selo-aviso { background: #F8E3A9; color: #5C3A06; }
 
@@ -177,12 +189,12 @@ input:focus, select:focus, textarea:focus {
   box-shadow: var(--sombra);
   transition: opacity 0.3s, transform 0.3s;
 }
-.toast-sucesso { background: var(--cor-sucesso); }
+.toast-sucesso { background: var(--cor-sucesso-texto); }
 .toast-erro { background: var(--cor-erro); }
 .toast-aviso { background: var(--cor-aviso); color: var(--cor-cafe); }
 .toast.saindo { opacity: 0; transform: translateY(8px); }
 
-.link-botao { background: none; border: 0; padding: 0; color: var(--cor-primaria-texto); text-decoration: underline; cursor: pointer; font: inherit; }
+.link-botao { background: none; border: 0; padding: 10px 4px; min-height: 44px; color: var(--cor-primaria-texto); text-decoration: underline; cursor: pointer; font: inherit; }
 .texto-pequeno { font-size: .85rem; }
 
 /* Botão "Baixar o app" (js/instalar-app.js) */
@@ -190,3 +202,9 @@ input:focus, select:focus, textarea:focus {
 .baixar-app-instrucao { margin-top: 10px; }
 .baixar-app-instrucao p { margin: 0 0 10px; line-height: 1.45; }
 .baixar-app-link { width: 100%; box-sizing: border-box; }
+
+/* Quem pediu menos movimento no aparelho: sem transição/animação decorativa */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+input[type="checkbox"], input[type="radio"] { accent-color: var(--cor-primaria-acao); }
