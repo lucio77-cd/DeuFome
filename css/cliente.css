@@ -111,7 +111,7 @@ body.com-menu .barra-carrinho { bottom: 76px; }
 #atualizar { margin-bottom: 14px; }
 
 /* ---------- Entrada animada: água em círculo formando o nome ---------- */
-.entrada-agua { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; overflow: hidden; background: radial-gradient(circle at 50% 46%, #ff8a3d 0%, var(--cor-primaria) 55%, #e85d08 100%); animation: entrada-sair .45s ease 1.75s forwards; }
+.entrada-agua { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; overflow: hidden; background: radial-gradient(circle at 50% 46%, #ff8a3d 0%, var(--cor-primaria) 55%, #e85d08 100%); animation: entrada-sair .45s ease 2.15s forwards; }
 .entrada-agua.pulou { animation: none; opacity: 0; pointer-events: none; transition: opacity .25s ease; }
 .entrada-palco { position: relative; width: min(78vw, 340px); aspect-ratio: 1; display: grid; place-items: center; }
 .entrada-anel { position: absolute; inset: 0; border-radius: 50%; border: 3px solid rgba(255,255,255,.55); border-top-color: #fff; border-bottom-color: rgba(255,255,255,.15); animation: entrada-girar 1.5s cubic-bezier(.3,.7,.3,1) forwards, entrada-onda 1.5s ease-out forwards; }
@@ -131,4 +131,18 @@ body.com-menu .barra-carrinho { bottom: 76px; }
   .entrada-agua { animation: entrada-sair .2s ease .35s forwards; }
   .entrada-anel, .entrada-brilho { display: none; }
   .entrada-nome, .entrada-nome .nome-2 { animation: none; opacity: 1; transform: none; filter: none; }
+}
+
+/* Entrada v2: as LETRAS giram em círculo como água e se juntam formando o nome */
+.entrada-nome .linha-nome { display: block; }
+.entrada-nome i { display: inline-block; font-style: normal; opacity: 0; animation: letra-forma 1.55s cubic-bezier(.25,.8,.3,1) var(--d, 0s) forwards; }
+@keyframes letra-forma {
+  0% { opacity: 0; transform: rotate(var(--a)) translateY(-118px) rotate(calc(var(--a) * -1)) scale(.55); filter: blur(6px); }
+  30% { opacity: 1; }
+  62% { transform: rotate(calc(var(--a) * .28)) translateY(-34px) rotate(calc(var(--a) * -.28)) scale(.92); filter: blur(1px); }
+  82% { transform: translateY(5px) scale(1.05); filter: blur(0); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .entrada-nome i { animation: none; opacity: 1; transform: none; filter: none; }
 }
